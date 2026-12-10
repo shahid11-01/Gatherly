@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -48,6 +49,12 @@ public interface UsersRepository extends JpaRepository<Users, Long> {
 
     //대소문자만 다른 이메일도 중복으로 봅니다 (MySQL 기본 collation 과 같은 기준)
     boolean existsByEmailIgnoreCaseAndUserIdNot(String email, Long userId);
+
+    //프로필 이미지 경로만 변경 (파일 저장은 트랜잭션 밖에서 끝난 뒤)
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Users u SET u.profileImageUrl = :url WHERE u.userId = :userId")
+    int updateProfileImageUrl(@Param("userId") Long userId, @Param("url") String url);
 
     //유저 삭제 (자식 데이터를 먼저 지운 뒤 마지막에 호출)
     @Modifying(flushAutomatically = true, clearAutomatically = true)

@@ -2,7 +2,6 @@ package com.social.gatherly.dto.admin;
 
 import com.social.gatherly.Enum.EventCategory;
 import com.social.gatherly.Enum.EventStatusFilter;
-import com.social.gatherly.Enum.ParticipantStatus;
 import com.social.gatherly.dto.EventImageResponse;
 import com.social.gatherly.entity.Event;
 import com.social.gatherly.entity.Users;
@@ -47,16 +46,15 @@ public class AdminEventResponse {
         return EventStatusFilter.ONGOING;
     }
 
-    public static AdminEventResponse from(Event event, String domain, LocalDateTime now) {
+    //approved/pending/rejected: 집계 쿼리로 구한 상태별 참가 수 (이벤트마다 참가자 전체를 읽지 않기 위해)
+    public static AdminEventResponse from(Event event, String domain, LocalDateTime now,
+                                          long approved, long pending, long rejected) {
         List<EventImageResponse> images = event.getImageList().stream()
                 .map(img -> EventImageResponse.builder()
                         .id(img.getEventImageId())
                         .url(domain + img.getEventImageUrl().trim())
                         .build())
                 .toList();
-        long approved = event.getParticipants().stream().filter(p -> p.getStatus() == ParticipantStatus.APPROVED).count();
-        long pending = event.getParticipants().stream().filter(p -> p.getStatus() == ParticipantStatus.PENDING).count();
-        long rejected = event.getParticipants().stream().filter(p -> p.getStatus() == ParticipantStatus.REJECTED).count();
         Users host = event.getHost();
 
         return AdminEventResponse.builder()

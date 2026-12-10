@@ -4,11 +4,15 @@ import com.social.gatherly.entity.Event;
 import com.social.gatherly.entity.EventParticipant;
 import com.social.gatherly.Enum.ParticipantStatus;
 import com.social.gatherly.entity.Users;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,7 +33,18 @@ public interface EventParticipantRepository extends JpaRepository<EventParticipa
 
     long countByUserEmail(String email);
     Optional<EventParticipant> findByEventAndUserEmail(Event event, String email);
-    List<EventParticipant> findByEvent(Event event);
+
+    //참가자 목록: 유저를 함께 읽습니다 (행마다 유저를 따로 읽는 N+1 방지)
+    @EntityGraph(attributePaths = {"user"})
+    List<EventParticipant> findByEventOrderByRequestedAtAscParticipantIdAsc(Event event);
+
+    @EntityGraph(attributePaths = {"user"})
+    Page<EventParticipant> findByEventEventId(Long eventId, Pageable pageable);
+
+    //여러 이벤트의 상태별 참가 수 [eventId, status, count] (목록 N+1 방지)
+    @Query("SELECT p.event.eventId, p.status, COUNT(p) FROM EventParticipant p " +
+            "WHERE p.event.eventId IN :eventIds GROUP BY p.event.eventId, p.status")
+    List<Object[]> countByEventIdsGroupByStatus(@Param("eventIds") Collection<Long> eventIds);
 
     //관리자 대시보드 - 상태별 참가 요청 수
     long countByStatus(ParticipantStatus status);

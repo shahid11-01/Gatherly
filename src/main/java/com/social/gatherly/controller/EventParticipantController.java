@@ -2,6 +2,7 @@ package com.social.gatherly.controller;
 
 
 import com.social.gatherly.dto.ParticipantResponse;
+import com.social.gatherly.dto.admin.PageResponse;
 import com.social.gatherly.entity.Users;
 import com.social.gatherly.service.EventParticipantService;
 import com.social.gatherly.service.UserAuthService;
@@ -57,6 +58,18 @@ public class EventParticipantController {
             Authentication authentication){
         return  ResponseEntity.ok(
                 eventParticipantService.getParticipants(authentication.getName(), eventId));
+    }
+
+
+    //페이지 단위 참가 요청 목록 (요청 순). 응답: PageResponse { content, page, size, total, totalPages, first, last }
+    @GetMapping("/participants/{eventId}/page")
+    public ResponseEntity<PageResponse<ParticipantResponse>> getParticipantsPage(
+            @PathVariable Long eventId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
+        return ResponseEntity.ok(
+                eventParticipantService.getParticipantsPage(authentication.getName(), eventId, page, size));
     }
 
 

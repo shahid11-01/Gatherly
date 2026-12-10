@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.Resource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.UrlResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.util.UriUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -64,8 +66,13 @@ public class ImageController {
         if(!resource.exists() || !resource.isReadable()) {
             return ResponseEntity.notFound().build();
         }
+        //파일 이름에 UUID 가 붙어 내용이 바뀌지 않으므로 오래 캐시해도 됩니다 (앱/프록시가 다시 받지 않음).
+        //Resource 는 스트리밍으로 내려가며 파일 전체를 메모리에 올리지 않습니다 (Range 요청도 지원).
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentTypeOf(file)))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic().immutable())
+                .lastModified(Files.getLastModifiedTime(file).toMillis())
+                .header("X-Content-Type-Options", "nosniff")
                 .body(resource);
 
     }
@@ -79,7 +86,8 @@ public class ImageController {
                 return byExtension;
             }
         }
-        String probed = Files.probeContentType(file);
-        return probed != null ? probed : "application/octet-stream";
+        //허용 목록에 없는 확장자는 브라우저가 실행/표시하지 않도록 다운로드 형식으로만 내려줍니다
+        //(예전 업로드에 .html/.svg 같은 파일이 있어도 스크립트로 해석되지 않게)
+        return "application/octet-stream";
     }
 }

@@ -13,6 +13,7 @@ import com.social.gatherly.entity.EventImageEntity;
 import com.social.gatherly.entity.Users;
 import com.social.gatherly.Enum.ImageType;
 import com.social.gatherly.exception.BadRequestException;
+import com.social.gatherly.exception.ConflictException;
 import com.social.gatherly.exception.ErrorCode;
 import com.social.gatherly.exception.EventNotFoundException;
 import com.social.gatherly.exception.ForbiddenException;
@@ -73,9 +74,11 @@ public class EventService {
 
     }
 
+    //이벤트 행을 잠근 뒤(참가 승인과 같은 락) 정원을 확인하므로,
+    //동시에 승인이 일어나도 승인된 참가자 수보다 작은 정원으로 바뀌지 않습니다.
     @Transactional
     public void updateEvent(EventRequestDto eventRequestDto, String email, Long eventId) {
-        Event updatedEvent = eventRepository.findById(eventId)
+        Event updatedEvent = eventRepository.findByIdForUpdate(eventId)
                         .orElseThrow(() -> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
 
         if(eventRequestDto.getEndDate().isBefore(eventRequestDto.getStartDate())) {
@@ -85,6 +88,11 @@ public class EventService {
 
         if(!updatedEvent.getHost().getEmail().equals(email)) {
             throw new ForbiddenException(ErrorCode.NOT_EVENT_HOST);
+        }
+        int approved = participantRepository.countByEventEventIdAndStatus(eventId, ParticipantStatus.APPROVED);
+        if (eventRequestDto.getMaxParticipants() < approved) {
+            throw new ConflictException(ErrorCode.CAPACITY_BELOW_APPROVED,
+                    "최대 참가자 수는 승인된 참가자 수(" + approved + ")보다 작을 수 없습니다");
         }
         updatedEvent.setTitle(eventRequestDto.getTitle());
         updatedEvent.setDescription(eventRequestDto.getDescription());
@@ -117,26 +125,29 @@ public class EventService {
 
     }
 
-    @Transactional
+    //트랜잭션 없이 실행합니다: 파일을 쓰는 동안(최대 50MB) DB 커넥션을 잡지 않도록
+    //1) 호스트 확인(짧은 조회) 2) 파일 저장 3) 이미지 행 저장(saveAll 자체 트랜잭션)
+    //행 저장이 실패하면(예: 그 사이 이벤트 삭제) 방금 저장한 파일을 지웁니다.
     public List<EventImageResponse> eventImageUpload(Long eventId, List<MultipartFile> images,String email) throws IOException {
-        Event events = eventRepository.findById(eventId)
+        String hostEmail = eventRepository.findHostEmailByEventId(eventId)
                 .orElseThrow(() -> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
-
-        if(!events.getHost().getEmail().equals(email)) {
+        if(!hostEmail.equals(email)) {
             throw new ForbiddenException(ErrorCode.NOT_EVENT_HOST);
         }
-        if(images.isEmpty()) {
-            throw new BadRequestException(ErrorCode.NO_IMAGES);
+
+        //파일 저장 + URL 경로 리스트 받기 (개수/형식 검사 포함)
+        List<String> filePathList = imageService.eventImageUpload(eventId, images, ImageType.EVENT);
+
+        List<EventImageEntity> savedEntities;
+        try {
+            Event eventRef = eventRepository.getReferenceById(eventId);
+            savedEntities = eventImageRepository.saveAll(filePathList.stream()
+                    .map(filePath -> new EventImageEntity(null, eventRef, filePath))
+                    .toList());
+        } catch (RuntimeException e) {
+            filePathList.forEach(imageService::deleteStoredImage);
+            throw e;
         }
-
-        //파일 저장 + URL 경로 리스트 받기
-        List<String> filePathList = imageService.eventImageUpload(events, images,ImageType.EVENT);
-
-        //DB에 EventImageEntity로 저장
-        List<EventImageEntity> entites = filePathList.stream()
-                .map(filePath -> new EventImageEntity(null, events, filePath))
-                .toList();
-        List<EventImageEntity> savedEntities = eventImageRepository.saveAll(entites);
 
         // 응답 저장
         return savedEntities.stream()
@@ -162,30 +173,20 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> getFeatured(int page) {
-        try {
-            System.out.println("Featured" + page);
-            Page<Event> events = eventRepository.findAllOrderByParticipantCountDesc(PageRequest.of(page, 10));
-            System.out.println("FEATURED TOTAL = " + events.getTotalElements());
-            return toResponse(events);
-        }catch (Exception e) {
-            e.printStackTrace();
-            throw e;
-        }
+        Page<Event> events = eventRepository.findAllOrderByParticipantCountDesc(PageRequest.of(page, 10));
+        return toResponse(events);
 
     }
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> getNearby(int page) {
-        System.out.println("Nearby" + page);
         Page<Event> events = eventRepository.findByStartDateAfterOrderByStartDateAsc(
                 LocalDateTime.now(), PageRequest.of(page, 10));
-        System.out.println("Nearby TOTAL = " + events.getTotalElements());
         return toResponse(events);
     }
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> getHosted(String email, int pageNum) {
-        System.out.println("Hosted" + pageNum);
         Users host = usersRepository.findByEmail(email)
                 .orElseThrow(() -> new UserNotFoundException(ErrorCode.USER_NOT_FOUND));
         Page<Event> events = eventRepository.findByHostOrderByStartDateDesc(host, PageRequest.of(pageNum, 10));
@@ -194,10 +195,8 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> getJoined(String email, int pageNum) {
-        System.out.println("Joined events" + pageNum);
         Page<Event>events = eventRepository.findJoinedByEmail(
                 email, ParticipantStatus.APPROVED, PageRequest.of(pageNum,10));
-        System.out.println("joined total" +events.getTotalElements());
         return  toResponse(events);
     }
 
@@ -205,7 +204,6 @@ public class EventService {
     public EventAllResponse<EventResponseDto> getPending(String email, int pageNum) {
         Page<Event>events = eventRepository.findJoinedByEmail(
                 email, ParticipantStatus.PENDING, PageRequest.of(pageNum,10));
-        System.out.println("pending total" +events.getTotalElements());
                 return toResponse(events);
     }
 
@@ -213,9 +211,13 @@ public class EventService {
 
     private EventAllResponse<EventResponseDto> toResponse(Page<Event> events) {
         //DTO 변환-> page 안의 실제 event 목록 꺼내기(하나씩 꺼냄)
+        //승인 참가자 수는 페이지의 이벤트 전체를 GROUP BY 한 번으로 셉니다 (이벤트마다 참가자 전체를 읽던 N+1 제거)
+        //호스트와 이미지는 @BatchSize 로 IN 쿼리 한 번씩 읽습니다
+        ParticipantCounts counts = ParticipantCounts.forEvents(participantRepository, events.getContent());
         List<EventResponseDto> eventResponseDtoList = events.getContent()
                 .stream()
-                .map(e -> EventResponseDto.from(e, globalConfig.getDomain()))
+                .map(e -> EventResponseDto.from(e, globalConfig.getDomain(),
+                        counts.of(e.getEventId(), ParticipantStatus.APPROVED)))
                 .toList();
 
         return EventAllResponse.<EventResponseDto>builder()
@@ -232,7 +234,8 @@ public class EventService {
     public EventResponseDto getEvent(Long eventId, String email) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(()-> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
-        EventResponseDto dto = EventResponseDto.from(event, globalConfig.getDomain());
+        long approved = participantRepository.countByEventEventIdAndStatus(eventId, ParticipantStatus.APPROVED);
+        EventResponseDto dto = EventResponseDto.from(event, globalConfig.getDomain(), approved);
         participantRepository.findByEventAndUserEmail(event, email)
                 .ifPresent(p -> dto.setMyStatus(p.getStatus().name()));
 

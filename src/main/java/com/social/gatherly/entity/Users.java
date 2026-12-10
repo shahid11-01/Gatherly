@@ -5,6 +5,7 @@ import com.social.gatherly.Enum.Provider;
 import com.social.gatherly.Enum.Role;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -15,7 +16,14 @@ import java.util.List;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(name = "users")
+//관리자 목록 정렬(최신 가입순)과 대시보드 집계(provider, role, 가입일)용 인덱스
+//@BatchSize: 이벤트/문의 목록에서 호스트·작성자를 IN 쿼리 한 번으로 읽습니다
+@Table(name = "users", indexes = {
+        @Index(name = "idx_users_created_at", columnList = "created_at, user_id"),
+        @Index(name = "idx_users_provider", columnList = "provider"),
+        @Index(name = "idx_users_role", columnList = "role")
+})
+@BatchSize(size = 50)
 public class Users {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

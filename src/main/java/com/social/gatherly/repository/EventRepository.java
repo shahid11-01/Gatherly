@@ -36,6 +36,10 @@ public interface EventRepository extends JpaRepository<Event, Long >, JpaSpecifi
     )
     Page<Event> findAllOrderByParticipantCountDesc(Pageable pageable);
 
+    //이미지 업로드 전 호스트 확인 (이벤트/호스트 엔티티 전체를 읽지 않고, 트랜잭션 없이 쓸 수 있도록 값만 조회)
+    @Query("SELECT e.host.email FROM Event e WHERE e.eventId = :eventId")
+    Optional<String> findHostEmailByEventId(@Param("eventId") Long eventId);
+
     //hosted 이벤트
     Page<Event> findByHostOrderByStartDateDesc(Users host, Pageable pageable);
     long countByHost(Users host);

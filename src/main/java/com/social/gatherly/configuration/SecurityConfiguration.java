@@ -1,5 +1,7 @@
 package com.social.gatherly.configuration;
 
+import jakarta.servlet.DispatcherType;
+
 
 import com.social.gatherly.service.CustomUserDetailsService;
 import lombok.RequiredArgsConstructor;
@@ -64,6 +66,9 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.HEAD, "/image/**").permitAll()
                         //관리자 API는 URL 단계에서도 ADMIN 권한을 확인합니다 (컨트롤러 @PreAuthorize 와 이중 확인)
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        //Tomcat 이 내부적으로 넘기는 오류 처리(ERROR dispatch)는 막지 않습니다.
+                        //(막으면 끊긴 업로드 같은 오류가 원래 상태 코드 대신 403 으로 바뀝니다. /error 를 직접 호출하는 것은 그대로 인증 필요)
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         //위에서 허용하지 않은 모든 API는 인증된 사용자만 접근할 수 있도록 설정합니다.
                         .anyRequest().authenticated()
                 )

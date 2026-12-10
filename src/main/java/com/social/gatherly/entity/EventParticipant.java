@@ -11,10 +11,16 @@ import java.time.LocalDateTime;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
+//uk_user_event: 같은 유저가 같은 이벤트에 신청을 두 번 만들 수 없습니다 (동시 요청도 DB 가 막습니다)
+//idx_participant_event_status: 이벤트별 승인/대기 수 집계, idx_participant_status: 대시보드 상태별 수
 @Table(name =  "event_participant",
 uniqueConstraints = {
         @UniqueConstraint(name = "uk_user_event",
         columnNames = {"user_id", "event_id"})
+},
+indexes = {
+        @Index(name = "idx_participant_event_status", columnList = "event_id, status"),
+        @Index(name = "idx_participant_status", columnList = "status")
 })
 public class EventParticipant {
     @Id

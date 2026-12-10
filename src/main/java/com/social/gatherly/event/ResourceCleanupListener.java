@@ -1,5 +1,6 @@
 package com.social.gatherly.event;
 
+import com.social.gatherly.service.AuthUserCache;
 import com.social.gatherly.service.ImageService;
 import com.social.gatherly.service.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class ResourceCleanupListener {
 
     private final ImageService imageService;
     private final RefreshTokenService refreshTokenService;
+    private final AuthUserCache authUserCache;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCommitted(ResourceCleanupEvent event) {
@@ -30,6 +32,8 @@ public class ResourceCleanupListener {
             safely(() -> imageService.deleteUserImageDirectory(userId), "user dir " + userId);
         }
         for (String email : event.refreshTokenEmails()) {
+            //삭제되었거나 이메일이 바뀐 유저: JWT 필터 캐시도 바로 비웁니다
+            authUserCache.evict(email);
             safely(() -> refreshTokenService.deleteRefreshToken(email), "refresh token");
         }
     }

@@ -92,13 +92,15 @@ public class InquiryService {
     }
 
     //아직 처리되지 않은(OPEN) 내 문의만 삭제할 수 있습니다
+    //상태 확인과 삭제를 조건부 DELETE 한 문장으로 합니다: 관리자가 같은 순간 답변/상태 변경을 하면
+    //확인 후 삭제 사이에 상태가 바뀌어 답변된 문의가 지워질 수 있었습니다.
     @Transactional
     public void deleteMine(String email, Long inquiryId) {
         Inquiry inquiry = findOwn(email, inquiryId);
-        if (inquiry.getStatus() != InquiryStatus.OPEN) {
+        int deleted = inquiryRepository.deleteIfStatus(inquiryId, inquiry.getUser().getUserId(), InquiryStatus.OPEN);
+        if (deleted == 0) {
             throw new ConflictException(ErrorCode.INQUIRY_NOT_OPEN);
         }
-        inquiryRepository.delete(inquiry);
     }
 
     private Inquiry findOwn(String email, Long inquiryId) {

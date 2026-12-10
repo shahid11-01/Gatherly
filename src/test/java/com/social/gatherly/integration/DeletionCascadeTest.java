@@ -177,6 +177,59 @@ class DeletionCascadeTest extends H2IntegrationTest {
     }
 
     @Test
+    void deleteUser_whoOnlyParticipates_removesOnlyTheirParticipation_andKeepsOthersEvents() {
+        Users host = data.user("host@test.com", Role.USER);
+        Users guest = data.user("guest@test.com", Role.USER);
+        Users stays = data.user("stays@test.com", Role.USER);
+        Users admin = data.user("admin@test.com", Role.ADMIN);
+
+        Event party = data.event(host, "Party");
+        Path partyImg = data.image(party, IMAGE_DIR, "p.png");
+        Event meetup = data.event(host, "Meetup");
+        data.participant(guest, party, ParticipantStatus.APPROVED);
+        data.participant(guest, meetup, ParticipantStatus.PENDING);
+        data.participant(stays, party, ParticipantStatus.APPROVED);
+
+        DeletePreviewResponse preview = deletionService.previewUser(guest.getUserId());
+        assertThat(preview.getEvents()).isZero();
+        assertThat(preview.getImages()).isZero();
+        assertThat(preview.getParticipants()).isEqualTo(2);
+
+        adminService.deleteUser(guest.getUserId(), admin.getEmail());
+
+        assertThat(usersRepository.findById(guest.getUserId())).isEmpty();
+        assertThat(participantRepository.countByUserUserId(guest.getUserId())).isZero();
+        //호스트의 이벤트, 이미지, 다른 참가자는 그대로
+        assertThat(eventRepository.findById(party.getEventId())).isPresent();
+        assertThat(eventRepository.findById(meetup.getEventId())).isPresent();
+        assertThat(imageRepository.countByEventEventId(party.getEventId())).isEqualTo(1);
+        assertThat(Files.exists(partyImg)).isTrue();
+        assertThat(participantRepository.countByEventEventId(party.getEventId())).isEqualTo(1);
+        assertThat(participantRepository.findByUserUserIdAndEventEventId(stays.getUserId(), party.getEventId())).isPresent();
+        assertThat(usersRepository.findById(host.getUserId())).isPresent();
+    }
+
+    @Test
+    void deleteUser_missingFilesOnDisk_doesNotBreakDelete() throws Exception {
+        Users victim = data.user("victim@test.com", Role.USER);
+        Users admin = data.user("admin@test.com", Role.ADMIN);
+        Event hosted = data.event(victim, "Victim event");
+        Path img = data.image(hosted, IMAGE_DIR, "gone.png");
+        Path profile = data.profileImage(victim, IMAGE_DIR, "gone.png");
+        //파일과 폴더가 이미 없어도
+        Files.delete(img);
+        Files.delete(profile);
+        Files.delete(profile.getParent());
+
+        adminService.deleteUser(victim.getUserId(), admin.getEmail());
+
+        assertThat(usersRepository.findById(victim.getUserId())).isEmpty();
+        assertThat(eventRepository.findById(hosted.getEventId())).isEmpty();
+        assertThat(imageRepository.findEventImageUrlsByEventId(hosted.getEventId())).isEmpty();
+        assertThat(Files.exists(IMAGE_DIR.resolve(String.valueOf(hosted.getEventId())))).isFalse();
+    }
+
+    @Test
     void adminCannotDeleteOwnAccount_andNothingIsRemoved() {
         Users admin = data.user("admin@test.com", Role.ADMIN);
         data.user("admin2@test.com", Role.ADMIN);

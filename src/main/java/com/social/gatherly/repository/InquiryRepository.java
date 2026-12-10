@@ -52,6 +52,12 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long>, JpaSpec
     @Query("UPDATE Inquiry i SET i.event = null WHERE i.event IN (SELECT e FROM Event e WHERE e.host.userId = :userId)")
     int detachEventsHostedBy(@Param("userId") Long userId);
 
+    //상태가 그대로일 때만 삭제 (확인과 삭제를 한 문장으로)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Inquiry i WHERE i.inquiryId = :inquiryId AND i.user.userId = :userId AND i.status = :status")
+    int deleteIfStatus(@Param("inquiryId") Long inquiryId, @Param("userId") Long userId,
+                       @Param("status") InquiryStatus status);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Inquiry i WHERE i.user.userId = :userId")
     int deleteAllByUserId(@Param("userId") Long userId);

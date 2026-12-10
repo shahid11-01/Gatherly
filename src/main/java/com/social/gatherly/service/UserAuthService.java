@@ -24,11 +24,12 @@ public class UserAuthService {
     }
 
     public Users getAuthenticatedUser(String autHeader) {
-        System.out.println("Header= " +autHeader);
+        //토큰/이메일을 로그에 남기지 않습니다
         String token = extractToken(autHeader);
-        System.out.println("Token" + token);
-        String userEmail = jwtTokenProvider.getEmailFromToken(token);
-        System.out.println("UserEmail" + userEmail);
+        String userEmail = jwtTokenProvider.getAccessTokenSubject(token);
+        if (userEmail == null) {
+            throw new InvalidRefreshTokenException("토큰이 유효하지 않습니다");
+        }
 
         return usersRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new UserNotFoundException("인증된 유저:" + userEmail + ")를 찾을 수 없습니다"));

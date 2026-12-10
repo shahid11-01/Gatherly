@@ -15,6 +15,7 @@ import com.social.gatherly.Enum.Role;
 import com.social.gatherly.exception.OAuthException;
 import com.social.gatherly.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
@@ -33,27 +34,39 @@ public class GoogleAuthService {
     private final UsersRepository usersRepository;
     private final TokenService tokenService;
 
+    //Verifier 는 한 번만 만듭니다. Google 공개키를 내부에 캐시하므로,
+    //요청마다 새로 만들면 로그인할 때마다 Google 에서 공개키를 다시 받아옵니다. (thread-safe)
+    private volatile GoogleIdTokenVerifier verifier;
+
+    private GoogleIdTokenVerifier verifier() {
+        GoogleIdTokenVerifier current = verifier;
+        if (current == null) {
+            synchronized (this) {
+                if (verifier == null) {
+                    verifier = new GoogleIdTokenVerifier.Builder(
+                            new NetHttpTransport(), GsonFactory.getDefaultInstance())
+                            .setAudience(Collections.singletonList(googleProperties.getClientId()))
+                            .build();
+                }
+                current = verifier;
+            }
+        }
+        return current;
+    }
+
     public AuthResponseDto login(String idTokenString) {
-        System.out.println("backend client-id" + googleProperties.getClientId());
-            //빌딩 Verifier
-        GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
-                new NetHttpTransport(), GsonFactory.getDefaultInstance())
-                .setAudience(Collections.singletonList(googleProperties.getClientId()))
-                .build();
+        GoogleIdTokenVerifier verifier = verifier();
 
         //Verify signature + expiry + audience
         GoogleIdToken idToken;
         try {
             idToken = verifier.verify(idTokenString);
         }catch (Exception e) {
-            System.out.println("verify threw + " + e.getMessage());
             throw new OAuthException("Google ID 토큰 검증 실패");
         }
         if(idToken == null) {
-            System.out.println("idToken is Null/client-id mismatch likely");
             throw new OAuthException("유효하지 않은 Google ID 토큰입니다");
         }
-        System.out.println("token ok, email" + idToken.getPayload().getEmail());
 
         //토큰안에서 유저 정보를 가져오기
         GoogleIdToken.Payload payload = idToken.getPayload();
@@ -95,7 +108,16 @@ public class GoogleAuthService {
         user.setProviderId( providerId);
         user.setPassword(UUID.randomUUID().toString());
         user.setRole(Role.USER);
-        return usersRepository.save(user);
+        try {
+            return usersRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            //같은 계정으로 동시에 처음 로그인하면 둘 다 "없음"을 보고 저장을 시도합니다. 먼저 저장된 계정을 씁니다.
+            Users existing = usersRepository.findByEmail(email).orElseThrow(() -> e);
+            if (existing.getProvider() != Provider.GOOGLE) {
+                throw new OAuthException("이 이메일은 " + existing.getProvider() + "계정으로 가입되어 있습니다");
+            }
+            return existing;
+        }
 
     }
 

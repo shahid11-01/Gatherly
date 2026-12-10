@@ -2,6 +2,9 @@ package com.social.gatherly.exception;
 
 
 import com.social.gatherly.dto.ErrorResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,12 +17,16 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import java.time.LocalDateTime;
 
 //모든 에러 응답 형식: { status, message, timestamp, code }
 //code(ErrorCode 이름)는 앱이 현재 언어로 문구를 보여주기 위한 값입니다. message 는 기존과 같은 기본 문구입니다.
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -95,7 +102,12 @@ public class GlobalExceptionHandler {
     //예상하지 못한 서버 오류
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception e) {
-        e.printStackTrace();
+        if (isClientAbort(e)) {
+            //앱이 연결을 끊은 경우: 큰 스택 트레이스 대신 한 줄만 남깁니다
+            log.warn("Client aborted the request: {}", rootCause(e).toString());
+            return error(HttpStatus.BAD_REQUEST, ErrorCode.UPLOAD_FAILED.getDefaultMessage(), ErrorCode.UPLOAD_FAILED);
+        }
+        log.error("Unhandled exception", e);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error", ErrorCode.INTERNAL_ERROR);
     }
 
@@ -116,6 +128,40 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException e) {
         return error(HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.FILE_TOO_LARGE.getDefaultMessage(), ErrorCode.FILE_TOO_LARGE);
+    }
+
+    //multipart 본문을 끝까지 읽지 못한 경우 (예: 앱이 업로드 중 시간 초과로 연결을 끊음 → ClientAbortException/EOFException).
+    //클라이언트 쪽 문제라 스택 트레이스 없이 한 줄만 남기고 400 UPLOAD_FAILED 로 응답합니다.
+    //(MaxUploadSizeExceededException 도 MultipartException 이지만 위의 더 구체적인 핸들러가 먼저 잡습니다)
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> handleMultipart(MultipartException e) {
+        Throwable root = rootCause(e);
+        log.warn("Upload aborted: {} ({}: {})", e.getMessage(), root.getClass().getSimpleName(), root.getMessage());
+        return error(HttpStatus.BAD_REQUEST, ErrorCode.UPLOAD_FAILED.getDefaultMessage(), ErrorCode.UPLOAD_FAILED);
+    }
+
+    //응답을 쓰는 중 앱이 연결을 끊은 경우 (화면 이동, 시간 초과). 받을 사람이 없으니 응답 본문 없이 한 줄만 남깁니다.
+    @ExceptionHandler(ClientAbortException.class)
+    public void handleClientAbort(ClientAbortException e) {
+        log.debug("Client disconnected: {}", e.getMessage());
+    }
+
+    static Throwable rootCause(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return root;
+    }
+
+    //클라이언트가 연결을 끊어서 생긴 오류인지 (원인 중에 ClientAbortException 이 있는지)
+    static boolean isClientAbort(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof ClientAbortException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     //다른 유저의 데이터에 접근 (예: 내 이벤트가 아닌데 삭제)
@@ -154,6 +200,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException e) {
         return error(HttpStatus.BAD_REQUEST, "필수 요청 값이 없습니다: " + e.getParameterName(), ErrorCode.MISSING_PARAMETER);
+    }
+
+    //동시에 같은 데이터를 바꾸다 충돌한 경우 (락 대기 시간 초과, 데드락, 그 사이 삭제된 행 수정 등)
+    //500 대신 409 로 알려서 앱이 다시 불러오게 합니다
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrencyFailure(ConcurrencyFailureException e) {
+        return error(HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT.getDefaultMessage(), ErrorCode.DATA_CONFLICT);
+    }
+
+    //트랜잭션 시간 초과 (spring.transaction.default-timeout)
+    @ExceptionHandler(TransactionTimedOutException.class)
+    public ResponseEntity<ErrorResponse> handleTransactionTimeout(TransactionTimedOutException e) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "요청이 너무 오래 걸려 중단되었습니다", ErrorCode.SERVER_BUSY);
+    }
+
+    //DB 커넥션 풀이 가득 차 connection-timeout 안에 커넥션을 얻지 못한 경우
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    public ResponseEntity<ErrorResponse> handleNoConnection(CannotCreateTransactionException e) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "서버가 바쁩니다. 잠시 후 다시 시도해 주세요", ErrorCode.SERVER_BUSY);
     }
 
     //DB 제약 조건 위반 (예: 동시에 같은 이메일로 변경, 같은 이벤트에 중복 참가 요청)

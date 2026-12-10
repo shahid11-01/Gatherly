@@ -1,6 +1,7 @@
 package com.social.gatherly.configuration;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 
 import io.jsonwebtoken.security.Keys;
@@ -25,15 +26,51 @@ public class JwtTokenProvider {
     @Value("${jwt.refresh-expiration}")
     private long refreshTokenExpiration;
 
+    private static final String TOKEN_TYPE_CLAIM = "typ";
+    private static final String REFRESH_TYPE = "refresh";
+
+    //서명 키는 한 번만 만듭니다 (이전에는 요청마다 두 번씩 새로 만들었습니다)
+    private volatile Key signInKey;
+
 
     //AccessToken 생성
     public String generateAccessToken(String email) {
         return  generateToken(email,expirationTime);
     }
 
-    //RefreshToken 생성
+    //RefreshToken 생성: typ=refresh 클레임을 넣어 Access Token 자리(Authorization 헤더)에서는 쓸 수 없게 합니다
     public String generateRefreshToken(String email) {
-        return generateToken(email, refreshTokenExpiration);
+        Date now = new Date();
+        return Jwts.builder()
+                .setSubject(email)
+                .claim(TOKEN_TYPE_CLAIM, REFRESH_TYPE)
+                .setIssuedAt(now)
+                .setExpiration(new Date(now.getTime() + refreshTokenExpiration))
+                .signWith(getSignInKey())
+                .compact();
+    }
+
+    //요청 인증용: 서명/만료를 한 번만 검사하고 이메일(subject)을 돌려줍니다.
+    //유효하지 않거나 Refresh Token 이면 null.
+    public String getAccessTokenSubject(String token) {
+        try {
+            Claims claims = getAllClaimsFromToken(token);
+            if (REFRESH_TYPE.equals(claims.get(TOKEN_TYPE_CLAIM, String.class))) {
+                return null;
+            }
+            return claims.getSubject();
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    //Refresh/로그아웃용: 서명/만료가 유효하면 이메일, 아니면 null (예외로 500 이 나지 않도록)
+    public String getRefreshTokenSubject(String token) {
+        try {
+            return getAllClaimsFromToken(token).getSubject();
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
     }
 
 
@@ -90,8 +127,12 @@ public class JwtTokenProvider {
     }
 
     private Key getSignInKey() {
-        byte[] keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
-        return Keys.hmacShaKeyFor(keyBytes);
+        Key key = signInKey;
+        if (key == null) {
+            key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
+            signInKey = key;
+        }
+        return key;
     }
 
 

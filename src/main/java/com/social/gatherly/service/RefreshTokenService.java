@@ -47,8 +47,12 @@ public class RefreshTokenService {
     }
 
     public String refresh(RefreshTokenRequest refreshTokenRequest) {
-        //Refresh Token에서 이메일 추출
-        String email = jwtTokenProvider.getEmailFromToken(refreshTokenRequest.getRefreshToken());
+        //Refresh Token에서 이메일 추출 (만료/위조된 토큰은 500 이 아니라 401 INVALID_REFRESH_TOKEN)
+        String token = refreshTokenRequest == null ? null : refreshTokenRequest.getRefreshToken();
+        String email = token == null ? null : jwtTokenProvider.getRefreshTokenSubject(token);
+        if (email == null) {
+            throw new InvalidRefreshTokenException("Refresh Token이 유효하지 않습니다");
+        }
         //Redis에 저장된 Refresh Token 조회
         String savedRefreshToken = getRefreshToken(email);
 
@@ -66,9 +70,13 @@ public class RefreshTokenService {
 
     }
 
+    //이미 만료된 토큰으로 로그아웃해도 오류 없이 끝냅니다 (지울 것이 없음)
+    //저장된 토큰과 같을 때만 지워서, 다른 기기의 최신 로그인을 오래된 토큰으로 끊지 못하게 합니다
     public void logout(String refreshToken) {
-        String email = jwtTokenProvider.getEmailFromToken(refreshToken);
-        deleteRefreshToken(email);
+        String email = refreshToken == null ? null : jwtTokenProvider.getRefreshTokenSubject(refreshToken);
+        if (email != null && refreshToken.equals(getRefreshToken(email))) {
+            deleteRefreshToken(email);
+        }
     }
 
 

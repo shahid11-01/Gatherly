@@ -14,6 +14,7 @@ import com.social.gatherly.exception.OAuthException;
 import com.social.gatherly.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -101,7 +102,16 @@ public class KakaoAuthService {
         user.setProviderId(providerId);
         user.setPassword(UUID.randomUUID().toString());
         user.setRole(Role.USER);
-        return usersRepository.save(user);
+        try {
+            return usersRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            //같은 계정으로 동시에 처음 로그인하면 둘 다 "없음"을 보고 저장을 시도합니다. 먼저 저장된 계정을 씁니다.
+            Users existing = usersRepository.findByEmail(email).orElseThrow(() -> e);
+            if (existing.getProvider() != Provider.KAKAO) {
+                throw new OAuthException("이 이메일" + existing.getProvider() + "의미 존재합니다");
+            }
+            return existing;
+        }
     }
 
 

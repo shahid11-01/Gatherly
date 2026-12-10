@@ -20,13 +20,14 @@ import java.util.stream.Stream;
 //- Redis 대신 RefreshTokenService 를 mock 으로 대체
 //- AdminInitializer 는 admin.email 을 비워 비활성화
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:gatherly_test;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:gatherly_test;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.show-sql=false",
+        "spring.jpa.properties.hibernate.generate_statistics=true",
         "admin.email=",
         "global.var.domain=http://test-host"
 })

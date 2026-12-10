@@ -2,7 +2,6 @@ package com.social.gatherly.service;
 
 
 import com.social.gatherly.configuration.GlobalConfig;
-import com.social.gatherly.entity.Event;
 import com.social.gatherly.Enum.ImageType;
 import com.social.gatherly.entity.Users;
 import com.social.gatherly.exception.BadRequestException;
@@ -13,13 +12,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -32,55 +32,65 @@ public class ImageService {
 
     private final EventImageRepository eventImageRepository;
 
-    public List<String> eventImageUpload(Event event, List<MultipartFile> eventImages, ImageType type) throws IOException {
+    //한 번에 올릴 수 있는 이벤트 이미지 수 (요청 크기 제한 50MB 와 함께 디스크/메모리 사용을 묶어 둡니다)
+    public static final int MAX_IMAGES_PER_UPLOAD = 10;
+
+    //저장을 허용하는 확장자. ImageController 는 이 확장자만 이미지 Content-Type 으로 내려줍니다.
+    //(Content-Type 은 클라이언트가 정하는 값이라 "image/png" 로 보낸 .html 파일이 저장되는 것을 막기 위해)
+    static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif");
+
+    //이벤트 이미지 파일 저장 후 "/image/{eventId}/event/{파일}" 경로 목록을 돌려줍니다.
+    //DB 트랜잭션 밖에서 호출합니다 (파일 쓰는 동안 DB 커넥션을 잡지 않도록).
+    //중간에 실패하면 이미 저장한 파일을 지우고 예외를 던집니다.
+    public List<String> eventImageUpload(Long eventId, List<MultipartFile> eventImages, ImageType type) throws IOException {
+        if (eventImages == null || eventImages.isEmpty()) {
+            throw new BadRequestException(ErrorCode.NO_IMAGES);
+        }
+        if (eventImages.size() > MAX_IMAGES_PER_UPLOAD) {
+            throw new BadRequestException(ErrorCode.TOO_MANY_IMAGES);
+        }
         for (MultipartFile image : eventImages) {
-            if(image.getContentType() == null || !image.getContentType().startsWith("image/")) {
-                throw new BadRequestException(ErrorCode.INVALID_IMAGE_TYPE);
-            }
-
+            validateImage(image);
         }
 
-        Path path = Paths.get(globalConfig.getImageDir(), String.valueOf(event.getEventId()), type.getType());
-        System.out.println("SAVING T0=" + path.toAbsolutePath());
-        File fileDir = path.toFile();
-        if(!fileDir.exists()) {
-            fileDir.mkdirs();
-        }
-        //파일 저장하고 경로 저장
+        Path dir = Paths.get(globalConfig.getImageDir(), String.valueOf(eventId), type.getType());
+        Files.createDirectories(dir);
         List<String> filePathList = new ArrayList<>();
-
-        for(MultipartFile image : eventImages) {
-            String originalFileName = image.getOriginalFilename();
-            if (originalFileName == null) {
-                throw new BadRequestException(ErrorCode.INVALID_IMAGE_TYPE);
+        try {
+            for (MultipartFile image : eventImages) {
+                //이름 중복 방지
+                String savedName = UUID.randomUUID() + "_" + safeFileName(image.getOriginalFilename());
+                //transferTo 는 업로드 임시 파일을 옮기거나 스트림으로 복사합니다 (파일 전체를 메모리에 올리지 않음)
+                image.transferTo(dir.resolve(savedName).toFile());
+                filePathList.add("/image/" + eventId + "/" + type.getType() + "/" + savedName);
             }
-            //이름 중복 방지
-            String uuid = UUID.randomUUID().toString();
-            String savedName = uuid + "_" + safeFileName(originalFileName);
-
-            //파일 저장
-            File destination = new File(fileDir, savedName);
-            image.transferTo(destination);
-
-            //파일 주소 저장
-            filePathList.add("/image/" +event.getEventId() + "/" + type.getType() + "/" + savedName);
-
-
+        } catch (IOException | RuntimeException e) {
+            filePathList.forEach(this::deleteStoredImage);
+            throw e;
         }
         return filePathList;
-
     }
 
     public String uploadUserImage(Users user, MultipartFile image) throws IOException {
-        if(image.getContentType() == null || !image.getContentType().startsWith("image/")) {
-            throw new BadRequestException(ErrorCode.INVALID_IMAGE_TYPE);
-        }
+        validateImage(image);
         Path dir = Paths.get(globalConfig.getImageDir(), "user", String.valueOf(user.getUserId()));
         Files.createDirectories(dir);
-        String uuid = UUID.randomUUID().toString();
-        String savedName = uuid + "_" + safeFileName(image.getOriginalFilename());
+        String savedName = UUID.randomUUID() + "_" + safeFileName(image.getOriginalFilename());
         image.transferTo(dir.resolve(savedName).toFile());
         return "/image/user/" + user.getUserId() + "/" + savedName;
+    }
+
+    private static void validateImage(MultipartFile image) {
+        if (image == null || image.isEmpty()
+                || image.getContentType() == null || !image.getContentType().startsWith("image/")
+                || !ALLOWED_EXTENSIONS.contains(extensionOf(safeFileName(image.getOriginalFilename())))) {
+            throw new BadRequestException(ErrorCode.INVALID_IMAGE_TYPE);
+        }
+    }
+
+    static String extensionOf(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
     //클라이언트가 보낸 파일 이름에서 경로(../, \ 등)를 제거하고 안전한 문자만 남깁니다.

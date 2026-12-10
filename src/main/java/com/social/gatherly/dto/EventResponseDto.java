@@ -2,7 +2,6 @@ package com.social.gatherly.dto;
 
 
 import com.social.gatherly.Enum.EventCategory;
-import com.social.gatherly.Enum.ParticipantStatus;
 import com.social.gatherly.entity.Event;
 import lombok.Builder;
 import lombok.Getter;
@@ -27,15 +26,13 @@ public class EventResponseDto {
     private String hostName;
     private String myStatus;
 
-   public static EventResponseDto from(Event event, String domain) {
+   //participantCount: 승인된 참가자 수 (호출하는 쪽에서 집계 쿼리로 구해 넘깁니다.
+   //이전에는 이벤트마다 참가자 전체를 읽어서 셌습니다 -> 목록에서 N+1)
+   public static EventResponseDto from(Event event, String domain, long participantCount) {
 
        List<String> imageUrls = event.getImageList().stream()
                .map(img -> domain + img.getEventImageUrl())
                .toList();
-
-       long participantCount = event.getParticipants().stream()
-               .filter(p -> p.getStatus() == ParticipantStatus.APPROVED)
-               .count();
 
        return EventResponseDto.builder()
                .eventId(event.getEventId())

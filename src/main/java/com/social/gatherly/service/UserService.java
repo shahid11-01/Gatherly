@@ -14,6 +14,7 @@ import com.social.gatherly.exception.UserNotFoundException;
 import com.social.gatherly.repository.UsersRepository;
 import io.jsonwebtoken.io.IOException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -38,6 +39,7 @@ public class UserService {
     private final TokenService tokenService;
     private final ImageService imageService;
     private final GlobalConfig globalConfig;
+    private final AuthUserCache authUserCache;
 
     public void signUp(SignUpRequestDto signUpRequestDto) {
         if( usersRepository.findByEmail(signUpRequestDto.getEmail()).isPresent()) {
@@ -52,7 +54,13 @@ public class UserService {
         user.setRole(Role.USER);
         user.setCreatedAt(LocalDateTime.now());
         user.setModifiedAt(LocalDateTime.now());
-        usersRepository.save(user);
+        try {
+            //동시에 같은 이메일로 가입하면 위 확인을 둘 다 통과할 수 있습니다.
+            //users.email 유니크 제약이 하나만 남기고, 나머지는 500/DATA_CONFLICT 대신 EMAIL_ALREADY_EXISTS 로 응답합니다.
+            usersRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateEmailException(ErrorCode.EMAIL_ALREADY_EXISTS);
+        }
     }
 
     //프로필 수정
@@ -95,6 +103,7 @@ public class UserService {
             return new UpdateUserResponse(dto, null, null);
         }
         refreshTokenService.deleteRefreshToken(email);
+        authUserCache.evictAfterCommit(email);
         AuthResponseDto tokens = tokenService.generateTokens(user.getEmail(), "Email changed");
         return new UpdateUserResponse(dto, tokens.getAccessToken(), tokens.getRefreshToken());
     }
@@ -168,13 +177,16 @@ public class UserService {
         );
     }
 
-    @Transactional
+    //트랜잭션 없이 실행합니다: 파일을 쓰는 동안 DB 커넥션을 잡지 않도록 (조회와 저장은 각각 짧은 트랜잭션)
     public String updateProfileImage(String email, MultipartFile image) throws IOException, java.io.IOException {
         Users user = usersRepository.findByEmail(email)
                 .orElseThrow(() -> new UserNotFoundException(ErrorCode.USER_NOT_FOUND));
         String url = imageService.uploadUserImage(user, image);
-        user.setProfileImageUrl(url);
-        usersRepository.save(user);
+        //이 컬럼만 바꿉니다 (분리된 엔티티를 save 하면 그 사이 바뀐 이름/전화번호를 덮어쓸 수 있음)
+        if (usersRepository.updateProfileImageUrl(user.getUserId(), url) == 0) {
+            imageService.deleteStoredImage(url);
+            throw new UserNotFoundException(ErrorCode.USER_NOT_FOUND);
+        }
         //클라이언트가 바로 표시할 수 있는 URL을 돌려줍니다 (UserResponseDto 와 같은 형식: domain + /image/...).
         //이전에는 imageDir(서버의 로컬 폴더 경로, 예: C:\Gatherly)을 붙여서 앱에서 이미지를 불러올 수 없었습니다.
         return globalConfig.getDomain() + url;

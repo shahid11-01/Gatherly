@@ -18,6 +18,7 @@ public enum ErrorCode {
     MISSING_PARAMETER("필수 요청 값이 없습니다"),
     DATA_CONFLICT("다른 데이터와 충돌하여 처리할 수 없습니다"),
     INVALID_PAGE("페이지 번호는 0 이상이어야 합니다"),
+    SERVER_BUSY("서버가 바쁩니다. 잠시 후 다시 시도해 주세요"),
 
     //---- 인증 / 계정 ----
     USER_NOT_FOUND("유저가 없습니다"),
@@ -40,12 +41,16 @@ public enum ErrorCode {
     NO_IMAGES("이미지가 없습니다"),
     INVALID_IMAGE_TYPE("이미지 파일만 업로드할 수 있습니다"),
     FILE_TOO_LARGE("이미지 파일이 너무 큽니다 (최대 10MB)"),
+    TOO_MANY_IMAGES("한 번에 올릴 수 있는 이미지 수를 초과했습니다 (최대 10장)"),
+    //업로드 요청 본문이 끝까지 오지 않음 (앱의 시간 초과, 네트워크 끊김 등으로 multipart 를 읽지 못함)
+    UPLOAD_FAILED("이미지 업로드가 중간에 끊겼습니다. 다시 시도해 주세요"),
 
     //---- 참가 ----
     HOST_CANNOT_REQUEST("호스트는 자신의 이벤트에 참가 요청을 보낼 수 없습니다"),
     ALREADY_REQUESTED("이미 요청한 유저입니다"),
     PARTICIPANT_NOT_FOUND("참가 요청이 없습니다"),
     EVENT_FULL("최대 참가자 수를 초과했습니다"),
+    JOIN_EVENT_FULL("정원이 가득 찬 이벤트에는 참가 요청을 보낼 수 없습니다"),
     ALREADY_APPROVED("이미 승인된 참가자입니다"),
     ONLY_PENDING_REJECTABLE("대기 중인 신청만 거절할 수 있습니다"),
     ONLY_PENDING_CANCELLABLE("대기 중인 신청만 취소할 수 있습니다"),

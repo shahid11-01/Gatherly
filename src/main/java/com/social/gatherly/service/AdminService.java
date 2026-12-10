@@ -59,6 +59,7 @@ public class AdminService {
     private final DeletionService deletionService;
     private final ApplicationEventPublisher eventPublisher;
     private final GlobalConfig globalConfig;
+    private final AuthUserCache authUserCache;
 
     private static int pageSize(int page, int size) {
         if (page < 0) {
@@ -110,8 +111,7 @@ public class AdminService {
                 .eventsPerCategory(eventsPerCategory)
                 .latestUsers(usersRepository.findTop5ByOrderByCreatedAtDescUserIdDesc().stream()
                         .map(u -> AdminUserResponse.from(u, domain)).toList())
-                .latestEvents(eventRepository.findTop5ByOrderByCreatedAtDescEventIdDesc().stream()
-                        .map(e -> AdminEventResponse.from(e, domain, now)).toList())
+                .latestEvents(toEventResponses(eventRepository.findTop5ByOrderByCreatedAtDescEventIdDesc(), now))
                 .latestInquiries(inquiryRepository.findTop5ByOrderByCreatedAtDesc().stream()
                         .map(i -> InquiryResponse.from(i, domain)).toList())
                 .build();
@@ -172,6 +172,11 @@ public class AdminService {
             }
         }
 
+        //권한이 바뀌면 JWT 필터 캐시를 커밋 후 바로 비워 새 권한이 즉시 적용되게 합니다
+        if (request.getRole() != user.getRole()) {
+            authUserCache.evictAfterCommit(currentEmail);
+        }
+
         user.setUserName(request.getUserName().trim());
         String phone = request.getUserPhone() == null ? null : request.getUserPhone().trim();
         user.setUserPhone(phone == null || phone.isEmpty() ? null : phone);
@@ -220,23 +225,40 @@ public class AdminService {
                 AdminSpecifications.events(keyword, category, status, now),
                 PageRequest.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt", "eventId"))
         );
+        List<AdminEventResponse> content = toEventResponses(events.getContent(), now);
+        return PageResponse.of(events, content);
+    }
+
+    //상태별 참가 수는 GROUP BY 한 번, 호스트/이미지는 @BatchSize IN 쿼리로 읽습니다 (이벤트마다 참가자 전체를 읽던 N+1 제거)
+    private List<AdminEventResponse> toEventResponses(List<Event> events, LocalDateTime now) {
         String domain = globalConfig.getDomain();
-        return PageResponse.of(events, e -> AdminEventResponse.from(e, domain, now));
+        ParticipantCounts counts = ParticipantCounts.forEvents(participantRepository, events);
+        return events.stream()
+                .map(e -> toEventResponse(e, domain, now, counts))
+                .toList();
+    }
+
+    private static AdminEventResponse toEventResponse(Event e, String domain, LocalDateTime now, ParticipantCounts counts) {
+        return AdminEventResponse.from(e, domain, now,
+                counts.of(e.getEventId(), ParticipantStatus.APPROVED),
+                counts.of(e.getEventId(), ParticipantStatus.PENDING),
+                counts.of(e.getEventId(), ParticipantStatus.REJECTED));
     }
 
     @Transactional(readOnly = true)
     public AdminEventResponse getEvent(Long eventId) {
-        return AdminEventResponse.from(findEvent(eventId), globalConfig.getDomain(), LocalDateTime.now());
+        return toEventResponses(List.of(findEvent(eventId)), LocalDateTime.now()).get(0);
     }
 
+    //이벤트 행을 잠근 뒤(참가 승인과 같은 락) 승인 수를 세므로 동시에 승인이 일어나도 정원이 승인 수보다 작아지지 않습니다
     @Transactional
     public AdminEventResponse updateEvent(Long eventId, AdminEventUpdateRequest request) {
-        Event event = findEvent(eventId);
+        Event event = eventRepository.findByIdForUpdate(eventId)
+                .orElseThrow(() -> new EventNotFoundException("이벤트가 없습니다"));
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new BadRequestException(ErrorCode.END_BEFORE_START);
         }
-        long approved = event.getParticipants().stream()
-                .filter(p -> p.getStatus() == ParticipantStatus.APPROVED).count();
+        long approved = participantRepository.countByEventEventIdAndStatus(eventId, ParticipantStatus.APPROVED);
         if (request.getMaxParticipants() < approved) {
             throw new ConflictException(ErrorCode.CAPACITY_BELOW_APPROVED, "최대 참가자 수는 승인된 참가자 수(" + approved + ")보다 작을 수 없습니다");
         }
@@ -247,7 +269,7 @@ public class AdminService {
         event.setEndDate(request.getEndDate());
         event.setMaxParticipants(request.getMaxParticipants());
         eventRepository.saveAndFlush(event);
-        return AdminEventResponse.from(event, globalConfig.getDomain(), LocalDateTime.now());
+        return toEventResponses(List.of(event), LocalDateTime.now()).get(0);
     }
 
     public void deleteEvent(Long eventId) {
