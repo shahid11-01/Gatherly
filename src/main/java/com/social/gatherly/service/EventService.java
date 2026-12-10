@@ -12,7 +12,10 @@ import com.social.gatherly.entity.Event;
 import com.social.gatherly.entity.EventImageEntity;
 import com.social.gatherly.entity.Users;
 import com.social.gatherly.Enum.ImageType;
+import com.social.gatherly.exception.BadRequestException;
+import com.social.gatherly.exception.ErrorCode;
 import com.social.gatherly.exception.EventNotFoundException;
+import com.social.gatherly.exception.ForbiddenException;
 import com.social.gatherly.exception.UserNotFoundException;
 import com.social.gatherly.repository.EventImageRepository;
 import com.social.gatherly.repository.EventParticipantRepository;
@@ -23,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -42,13 +46,17 @@ public class EventService {
     private final EventImageRepository eventImageRepository;
     private final GlobalConfig globalConfig;
     private final EventParticipantRepository participantRepository;
+    private final DeletionService deletionService;
+
+    //최신 생성순 (관리자 대시보드의 '최근 이벤트'와 같은 기준). 같은 시각이면 나중에 만든 것이 먼저.
+    static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("eventId"));
 
 
     public Long createEvent(EventRequestDto eventRequestDto, String email) {
         Users host = usersRepository.findByEmail(email).orElseThrow(()
-                -> new UserNotFoundException("유저가 없습니다"));
+                -> new UserNotFoundException(ErrorCode.USER_NOT_FOUND));
         if(eventRequestDto.getEndDate().isBefore(eventRequestDto.getStartDate())) {
-            throw new IllegalArgumentException("종료일은 시작일보다 빠를 수 없습니다");
+            throw new BadRequestException(ErrorCode.END_BEFORE_START);
         }
 
 
@@ -68,15 +76,15 @@ public class EventService {
     @Transactional
     public void updateEvent(EventRequestDto eventRequestDto, String email, Long eventId) {
         Event updatedEvent = eventRepository.findById(eventId)
-                        .orElseThrow(() -> new EventNotFoundException("이벤트가 없습니다"));
+                        .orElseThrow(() -> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
 
         if(eventRequestDto.getEndDate().isBefore(eventRequestDto.getStartDate())) {
-            throw new IllegalArgumentException("종료일은 시작일보다 빠를 수 없습니다");
+            throw new BadRequestException(ErrorCode.END_BEFORE_START);
         }
 
 
         if(!updatedEvent.getHost().getEmail().equals(email)) {
-            throw new IllegalArgumentException("권한 없습니다");
+            throw new ForbiddenException(ErrorCode.NOT_EVENT_HOST);
         }
         updatedEvent.setTitle(eventRequestDto.getTitle());
         updatedEvent.setDescription(eventRequestDto.getDescription());
@@ -91,17 +99,19 @@ public class EventService {
     @Transactional
     public void deleteEvent(Long eventId, String email) {
         Event event = eventRepository.findById(eventId)
-                        .orElseThrow(() -> new EventNotFoundException("이벤트가 없습니다"));
+                        .orElseThrow(() -> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
+        //호스트 본인만 삭제할 수 있습니다 (관리자는 /api/admin 경로 사용)
         if(!event.getHost().getEmail().equals(email)) {
-            throw new IllegalArgumentException("권한 없습니다");
+            throw new ForbiddenException(ErrorCode.NOT_EVENT_HOST);
         }
-        eventRepository.deleteById(eventId);
+        //이미지 행/파일, 참가자, 문의 연결까지 함께 정리
+        deletionService.deleteEvent(eventId);
     }
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> searchEvent(String eventTitle, int page) {
         Page<Event> events = eventRepository.findByTitleContainingIgnoreCase(
-                eventTitle, PageRequest.of(page, 10));
+                eventTitle, PageRequest.of(page, 10, NEWEST_FIRST));
 
         return toResponse(events);
 
@@ -110,13 +120,13 @@ public class EventService {
     @Transactional
     public List<EventImageResponse> eventImageUpload(Long eventId, List<MultipartFile> images,String email) throws IOException {
         Event events = eventRepository.findById(eventId)
-                .orElseThrow(() -> new EventNotFoundException("이벤트가 없습니다"));
+                .orElseThrow(() -> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
 
         if(!events.getHost().getEmail().equals(email)) {
-            throw new IllegalArgumentException("이 이벤트를 수정할 권한이 없습니다");
+            throw new ForbiddenException(ErrorCode.NOT_EVENT_HOST);
         }
         if(images.isEmpty()) {
-            throw new IOException("이미지가 없습니다");
+            throw new BadRequestException(ErrorCode.NO_IMAGES);
         }
 
         //파일 저장 + URL 경로 리스트 받기
@@ -140,12 +150,12 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public EventAllResponse<EventResponseDto> getEvents(Integer pageNum, EventCategory category) {
-        //pageable 생성
-        Pageable page = PageRequest.of(pageNum, 10);
+        //pageable 생성: 전체(category == null)와 카테고리 모두 최신 생성순.
+        //(이전에는 정렬이 없어 DB 가 돌려주는 순서(대개 오래된 순)로 나왔습니다)
+        Pageable page = PageRequest.of(pageNum, 10, NEWEST_FIRST);
         Page<Event> events = (category == null)
                 ? eventRepository.findAll(page) //모든 이벤트
                 : eventRepository.findByCategory(category, page); //카테고리별로 필터링
-        System.out.println("events and categories" + events.getContent());
         return toResponse(events);
     }
 
@@ -177,7 +187,7 @@ public class EventService {
     public EventAllResponse<EventResponseDto> getHosted(String email, int pageNum) {
         System.out.println("Hosted" + pageNum);
         Users host = usersRepository.findByEmail(email)
-                .orElseThrow(() -> new UserNotFoundException("유저가 없습니다"));
+                .orElseThrow(() -> new UserNotFoundException(ErrorCode.USER_NOT_FOUND));
         Page<Event> events = eventRepository.findByHostOrderByStartDateDesc(host, PageRequest.of(pageNum, 10));
         return toResponse(events);
     }
@@ -221,7 +231,7 @@ public class EventService {
     @Transactional(readOnly = true)
     public EventResponseDto getEvent(Long eventId, String email) {
         Event event = eventRepository.findById(eventId)
-                .orElseThrow(()-> new EventNotFoundException("이벤트가 없습니다"));
+                .orElseThrow(()-> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
         EventResponseDto dto = EventResponseDto.from(event, globalConfig.getDomain());
         participantRepository.findByEventAndUserEmail(event, email)
                 .ifPresent(p -> dto.setMyStatus(p.getStatus().name()));
