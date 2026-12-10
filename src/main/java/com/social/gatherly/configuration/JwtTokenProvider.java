@@ -14,6 +14,7 @@ import java.util.function.Function;
 
 @Component
 public class JwtTokenProvider {
+    //application.properties에서 JWT secret Key를 가져옵니다.
     @Value("${jwt.secret}")
     private String secretKey;
     //Access Token 만료 시간
@@ -49,6 +50,7 @@ public class JwtTokenProvider {
                 .signWith(getSignInKey())
                 .compact();
     }
+
     //JWT에서 email 추줄
     public String getEmailFromToken(String token) {
         return getClaimFromToken(token, Claims::getSubject);
@@ -91,6 +93,7 @@ public class JwtTokenProvider {
         byte[] keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
         return Keys.hmacShaKeyFor(keyBytes);
     }
+
 
     private boolean isTokenExpired(String token) {
         final Date expiration = getClaimFromToken(token, Claims::getExpiration);

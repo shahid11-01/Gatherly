@@ -1,6 +1,7 @@
 package com.social.gatherly.service;
 
 
+import com.social.gatherly.exception.ErrorCode;
 import com.social.gatherly.configuration.JwtTokenProvider;
 import com.social.gatherly.configuration.KakaoProperties;
 import com.social.gatherly.dto.AuthResponseDto;
@@ -50,20 +51,35 @@ public class KakaoAuthService {
         headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
         HttpEntity<Void> request = new HttpEntity<>(headers);
 
-        ResponseEntity<KakaoUserResponse> response =
-                restTemplate.exchange(
-                        kakaoProperties.getUserInfoUri(),
-                        HttpMethod.GET,
-                        request,
-                        KakaoUserResponse.class
-                );
-        return response.getBody();
+        ResponseEntity<KakaoUserResponse> response;
+        try {
+            response = restTemplate.exchange(
+                    kakaoProperties.getUserInfoUri(),
+                    HttpMethod.GET,
+                    request,
+                    KakaoUserResponse.class
+            );
+        } catch (org.springframework.web.client.RestClientException e) {
+            // invalid/expired access token, or Kakao unreachable
+            throw new OAuthException("카카오 액세스 토큰 검증 실패");
+        }
+        KakaoUserResponse body = response.getBody();
+        if (body == null || body.getKakaoAccount() == null) {
+            throw new OAuthException("카카오 사용자 정보를 가져올 수 없습니다");
+        }
+        return body;
     }
 
     private Users findOrCreateUser(KakaoUserResponse kakaoUser) {
         String email = kakaoUser.getKakaoAccount().getEmail();
+        if (email == null || email.isBlank()) {
+            // account_email consent item is not enabled/agreed in the Kakao app settings
+            throw new OAuthException(ErrorCode.KAKAO_EMAIL_REQUIRED);
+        }
 
-        String nickname = kakaoUser.getKakaoAccount().getProfile().getNickname();
+        String nickname = kakaoUser.getKakaoAccount().getProfile() != null
+                ? kakaoUser.getKakaoAccount().getProfile().getNickname()
+                : email;
 
         String providerId = String.valueOf(kakaoUser.getId());
 

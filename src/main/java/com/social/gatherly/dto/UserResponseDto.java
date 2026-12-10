@@ -1,6 +1,7 @@
 package com.social.gatherly.dto;
 
 import com.social.gatherly.Enum.Provider;
+import com.social.gatherly.Enum.Role;
 import com.social.gatherly.entity.Users;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,6 +26,9 @@ public class UserResponseDto {
 
     private Provider provider;
 
+    //클라이언트에서 관리자 메뉴 표시 여부 판단용
+    private Role role;
+
     public static UserResponseDto from (Users user, String domain) {
         return  UserResponseDto.builder()
                 .userId(user.getUserId())
@@ -33,6 +37,7 @@ public class UserResponseDto {
                 .userPhone(user.getUserPhone())
                 .profileImageUrl(user.getProfileImageUrl() != null ? domain + user.getProfileImageUrl() : null)
                 .provider(user.getProvider())
+                .role(user.getRole())
                 .build();
     }
 }

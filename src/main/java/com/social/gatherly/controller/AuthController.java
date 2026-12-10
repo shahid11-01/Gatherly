@@ -44,12 +44,12 @@ public class AuthController {
 
 
     @PutMapping("/update")
-    public ResponseEntity<String> updateUser(@RequestBody UpdateUserRequest updateUserRequest,
+    public ResponseEntity<UpdateUserResponse> updateUser(@RequestBody UpdateUserRequest updateUserRequest,
                                              Authentication  authentication
     ) {
         String email = authentication.getName();
-        userService.updateUser(updateUserRequest, email);
-        return ResponseEntity.ok("유저 정보 수정이 성공했습니다");
+        //최신 사용자 정보 (+ 이메일이 바뀐 경우 새 토큰)를 돌려줍니다
+        return ResponseEntity.ok(userService.updateUser(updateUserRequest, email));
 
     }
 

@@ -22,4 +22,6 @@ public class GoogleController {
                 googleAuthService.login(request.getIdToken());
                 return ResponseEntity.ok(authResponseDto);
     }
+
+
 }
