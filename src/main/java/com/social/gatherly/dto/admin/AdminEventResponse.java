@@ -50,10 +50,7 @@ public class AdminEventResponse {
     public static AdminEventResponse from(Event event, String domain, LocalDateTime now,
                                           long approved, long pending, long rejected) {
         List<EventImageResponse> images = event.getImageList().stream()
-                .map(img -> EventImageResponse.builder()
-                        .id(img.getEventImageId())
-                        .url(domain + img.getEventImageUrl().trim())
-                        .build())
+                .map(img -> EventImageResponse.of(img, domain))
                 .toList();
         Users host = event.getHost();
 
@@ -70,7 +67,8 @@ public class AdminEventResponse {
                 .hostId(host != null ? host.getUserId() : null)
                 .hostName(host != null && host.getUserName() != null ? host.getUserName().trim() : null)
                 .hostEmail(host != null && host.getEmail() != null ? host.getEmail().trim() : null)
-                .thumbnailUrl(images.isEmpty() ? null : images.get(0).getUrl())
+                //목록용 작은 이미지 (처리 전/이전 이미지는 원본)
+                .thumbnailUrl(images.isEmpty() ? null : images.get(0).getThumbnailUrl())
                 .images(images)
                 .approvedCount(approved)
                 .pendingCount(pending)

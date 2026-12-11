@@ -54,8 +54,13 @@ dependencies {
     testRuntimeOnly 'com.h2database:h2'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9'
     implementation 'com.google.api-client:google-api-client:2.7.0'
+    //업로드 이미지 리사이즈/썸네일 (EXIF 방향 적용, 메타데이터 없는 JPEG 로 저장)
+    implementation 'net.coobird:thumbnailator:0.4.20'
+    //ImageIO 에 WebP 읽기 추가 (순수 Java, 네이티브 라이브러리 없음). HEIC 는 읽을 수 있는 Java 라이브러리가 없어 거부합니다.
+    implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    jvmArgs '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
 }

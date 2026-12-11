@@ -6,6 +6,7 @@ import com.social.gatherly.dto.EventAllResponse;
 import com.social.gatherly.dto.EventImageResponse;
 import com.social.gatherly.dto.EventRequestDto;
 import com.social.gatherly.dto.EventResponseDto;
+import com.social.gatherly.dto.StagedImageResponse;
 import com.social.gatherly.entity.Users;
 import com.social.gatherly.service.EventService;
 import com.social.gatherly.service.ImageService;
@@ -38,6 +39,16 @@ public class EventController {
         return ResponseEntity.ok(eventId);
     }
 
+
+    //이벤트를 만들기 전에 사진을 미리 올립니다 (multipart "images", 1~10장). 응답의 token 을 /create 의 imageTokens 로 보냅니다.
+    //앱은 사진을 고르자마자 한 장씩(동시에 2장) 올리므로, '만들기'를 누를 때는 대부분 이미 올라가 있습니다.
+    @PostMapping("/staged-images")
+    public ResponseEntity<List<StagedImageResponse>> stageImages(
+            @RequestParam("images") List<MultipartFile> images,
+            Authentication authentication
+    ) throws IOException {
+        return ResponseEntity.ok(eventService.stageImages(images, authentication.getName()));
+    }
 
     @PostMapping("/{eventId}/images")
     public ResponseEntity<List<EventImageResponse>> uploadEventImages(

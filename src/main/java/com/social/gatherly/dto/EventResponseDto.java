@@ -21,7 +21,10 @@ public class EventResponseDto {
     private LocalDateTime endDate;
     private EventCategory category;
     private int maxParticipants;
+    //원본 이미지 URL (기존 필드, 그대로 유지)
     private List<String> imageUrls;
+    //이미지별 원본/상세용/썸네일 URL (목록은 thumbnailUrl, 상세는 displayUrl 사용)
+    private List<EventImageResponse> images;
     private long participantCount;
     private String hostName;
     private String myStatus;
@@ -33,6 +36,9 @@ public class EventResponseDto {
        List<String> imageUrls = event.getImageList().stream()
                .map(img -> domain + img.getEventImageUrl())
                .toList();
+       List<EventImageResponse> images = event.getImageList().stream()
+               .map(img -> EventImageResponse.of(img, domain))
+               .toList();
 
        return EventResponseDto.builder()
                .eventId(event.getEventId())
@@ -42,6 +48,7 @@ public class EventResponseDto {
                .endDate(event.getEndDate())
                .category(event.getCategory())
                .imageUrls(imageUrls)
+               .images(images)
                .hostName(event.getHost().getUserName())
                .participantCount(participantCount)
                .maxParticipants(event.getMaxParticipants())

@@ -44,6 +44,10 @@ public enum ErrorCode {
     TOO_MANY_IMAGES("한 번에 올릴 수 있는 이미지 수를 초과했습니다 (최대 10장)"),
     //업로드 요청 본문이 끝까지 오지 않음 (앱의 시간 초과, 네트워크 끊김 등으로 multipart 를 읽지 못함)
     UPLOAD_FAILED("이미지 업로드가 중간에 끊겼습니다. 다시 시도해 주세요"),
+    //실제 이미지이지만 서버가 읽을 수 없는 형식 (예: HEIC/HEIF). JPEG, PNG, WebP, GIF, BMP 만 지원합니다.
+    UNSUPPORTED_IMAGE_FORMAT("지원하지 않는 이미지 형식입니다 (JPEG, PNG, WebP, GIF 만 가능)"),
+    //이벤트 생성 시 보낸 미리 올린 이미지(token)가 없음 (만료되어 정리되었거나 다른 유저의 이미지)
+    STAGED_IMAGE_NOT_FOUND("업로드한 이미지를 찾을 수 없습니다. 사진을 다시 올려 주세요"),
 
     //---- 참가 ----
     HOST_CANNOT_REQUEST("호스트는 자신의 이벤트에 참가 요청을 보낼 수 없습니다"),

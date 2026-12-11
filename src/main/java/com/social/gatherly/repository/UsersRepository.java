@@ -19,6 +19,10 @@ import java.util.Optional;
 public interface UsersRepository extends JpaRepository<Users, Long> {
     Optional<Users> findByEmail(String email);
 
+    //이미지 미리 올리기처럼 id 만 필요한 경우 (엔티티 전체를 읽지 않음)
+    @Query("SELECT u.userId FROM Users u WHERE u.email = :email")
+    Optional<Long> findUserIdByEmail(@Param("email") String email);
+
 
     boolean existsByEmail(String email);
 

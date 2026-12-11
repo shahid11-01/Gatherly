@@ -59,7 +59,9 @@ public class ImageController {
             return ResponseEntity.notFound().build();
         }
         //이미지 폴더 밖의 파일은 절대 내려주지 않습니다 (../ 경로 차단, 디코딩 후 검사)
-        if (!file.startsWith(baseDir) || file.equals(baseDir) || !Files.isRegularFile(file)) {
+        //이벤트에 아직 연결되지 않은 미리 올린 이미지(staging)도 공개하지 않습니다
+        if (!file.startsWith(baseDir) || file.equals(baseDir) || file.startsWith(baseDir.resolve("staging"))
+                || !Files.isRegularFile(file)) {
             return ResponseEntity.notFound().build();
         }
         Resource resource = new UrlResource(file.toUri());

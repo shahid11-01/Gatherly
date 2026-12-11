@@ -68,7 +68,8 @@ public class DeletionService {
     @Transactional
     public void deleteEvent(Long eventId) {
         Event event = findEvent(eventId);
-        List<String> imageUrls = eventImageRepository.findEventImageUrlsByEventId(eventId);
+        //원본 + 정규화 + 썸네일 (커밋 후 모두 삭제. 폴더 {imageDir}/{eventId} 도 통째로 지웁니다)
+        List<String> imageUrls = EventImageRepository.flattenVersionUrls(eventImageRepository.findVersionUrlsByEventId(eventId));
 
         //1) 문의는 남기고 이벤트 연결만 끊기 (FK 오류 방지)
         inquiryRepository.detachEvent(eventId);
@@ -113,7 +114,8 @@ public class DeletionService {
         }
 
         //커밋 후 지울 파일 목록은 행을 지우기 전에 모읍니다
-        List<String> imageUrls = new ArrayList<>(eventImageRepository.findEventImageUrlsByHostId(userId));
+        List<String> imageUrls = new ArrayList<>(
+                EventImageRepository.flattenVersionUrls(eventImageRepository.findVersionUrlsByHostId(userId)));
         if (user.getProfileImageUrl() != null) {
             imageUrls.add(user.getProfileImageUrl());
         }
