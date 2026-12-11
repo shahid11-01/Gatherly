@@ -9,7 +9,7 @@ import com.social.gatherly.Enum.ParticipantStatus;
 import com.social.gatherly.Enum.Provider;
 import com.social.gatherly.Enum.ProviderFilter;
 import com.social.gatherly.Enum.Role;
-import com.social.gatherly.configuration.GlobalConfig;
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.dto.admin.AdminDashboardResponse;
 import com.social.gatherly.dto.admin.AdminEventResponse;
 import com.social.gatherly.dto.admin.AdminEventUpdateRequest;
@@ -58,7 +58,7 @@ public class AdminService {
     private final InquiryRepository inquiryRepository;
     private final DeletionService deletionService;
     private final ApplicationEventPublisher eventPublisher;
-    private final GlobalConfig globalConfig;
+    private final PublicUrlResolver publicUrlResolver;
     private final AuthUserCache authUserCache;
 
     private static int pageSize(int page, int size) {
@@ -75,7 +75,7 @@ public class AdminService {
         long google = usersRepository.countByProvider(Provider.GOOGLE);
         long kakao = usersRepository.countByProvider(Provider.KAKAO);
         LocalDateTime now = LocalDateTime.now();
-        String domain = globalConfig.getDomain();
+        String domain = publicUrlResolver.baseUrl();
 
         //모든 카테고리를 0 부터 채운 뒤 DB 집계를 더합니다 (차트에 빈 카테고리도 표시)
         Map<EventCategory, Long> perCategory = new EnumMap<>(EventCategory.class);
@@ -131,7 +131,7 @@ public class AdminService {
                 search,
                 PageRequest.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt", "userId"))
         );
-        String domain = globalConfig.getDomain();
+        String domain = publicUrlResolver.baseUrl();
         return PageResponse.of(users, u -> AdminUserResponse.from(u, domain));
     }
 
@@ -202,7 +202,7 @@ public class AdminService {
         Long id = user.getUserId();
         return AdminUserDetailResponse.from(
                 user,
-                globalConfig.getDomain(),
+                publicUrlResolver.baseUrl(),
                 eventRepository.countByHost(user),
                 participantRepository.countByUserUserId(id),
                 inquiryRepository.countByUserUserId(id)
@@ -231,7 +231,7 @@ public class AdminService {
 
     //상태별 참가 수는 GROUP BY 한 번, 호스트/이미지는 @BatchSize IN 쿼리로 읽습니다 (이벤트마다 참가자 전체를 읽던 N+1 제거)
     private List<AdminEventResponse> toEventResponses(List<Event> events, LocalDateTime now) {
-        String domain = globalConfig.getDomain();
+        String domain = publicUrlResolver.baseUrl();
         ParticipantCounts counts = ParticipantCounts.forEvents(participantRepository, events);
         return events.stream()
                 .map(e -> toEventResponse(e, domain, now, counts))

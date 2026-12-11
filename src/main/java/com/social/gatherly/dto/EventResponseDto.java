@@ -1,6 +1,7 @@
 package com.social.gatherly.dto;
 
 
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.Enum.EventCategory;
 import com.social.gatherly.entity.Event;
 import lombok.Builder;
@@ -34,7 +35,7 @@ public class EventResponseDto {
    public static EventResponseDto from(Event event, String domain, long participantCount) {
 
        List<String> imageUrls = event.getImageList().stream()
-               .map(img -> domain + img.getEventImageUrl())
+               .map(img -> PublicUrlResolver.join(domain, img.getEventImageUrl()))
                .toList();
        List<EventImageResponse> images = event.getImageList().stream()
                .map(img -> EventImageResponse.of(img, domain))

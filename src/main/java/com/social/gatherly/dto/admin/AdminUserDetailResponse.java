@@ -1,5 +1,6 @@
 package com.social.gatherly.dto.admin;
 
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.Enum.Provider;
 import com.social.gatherly.Enum.Role;
 import com.social.gatherly.entity.Users;
@@ -33,7 +34,7 @@ public class AdminUserDetailResponse {
                 .userName(user.getUserName() != null ? user.getUserName().trim() : null)
                 .email(user.getEmail() != null ? user.getEmail().trim() : null)
                 .userPhone(user.getUserPhone() != null ? user.getUserPhone().trim() : null)
-                .profileImageUrl(user.getProfileImageUrl() != null ? domain + user.getProfileImageUrl() : null)
+                .profileImageUrl(PublicUrlResolver.join(domain, user.getProfileImageUrl()))
                 .provider(user.getProvider())
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())

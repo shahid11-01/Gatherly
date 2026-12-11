@@ -4,7 +4,7 @@ import com.social.gatherly.exception.ErrorCode;
 import com.social.gatherly.exception.BadRequestException;
 import com.social.gatherly.Enum.InquiryCategory;
 import com.social.gatherly.Enum.InquiryStatus;
-import com.social.gatherly.configuration.GlobalConfig;
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.dto.admin.PageResponse;
 import com.social.gatherly.dto.inquiry.InquiryCreateRequest;
 import com.social.gatherly.dto.inquiry.InquiryReplyRequest;
@@ -40,7 +40,7 @@ public class InquiryService {
     private final InquiryRepository inquiryRepository;
     private final UsersRepository usersRepository;
     private final EventRepository eventRepository;
-    private final GlobalConfig globalConfig;
+    private final PublicUrlResolver publicUrlResolver;
 
     static Pageable pageable(int page, int size) {
         if (page < 0) {
@@ -51,7 +51,7 @@ public class InquiryService {
     }
 
     private InquiryResponse toResponse(Inquiry inquiry) {
-        return InquiryResponse.from(inquiry, globalConfig.getDomain());
+        return InquiryResponse.from(inquiry, publicUrlResolver.baseUrl());
     }
 
     //---- 유저 ----

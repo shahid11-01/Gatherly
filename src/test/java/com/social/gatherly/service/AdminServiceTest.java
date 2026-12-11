@@ -4,7 +4,7 @@ import com.social.gatherly.Enum.ParticipantStatus;
 import com.social.gatherly.Enum.Provider;
 import com.social.gatherly.Enum.ProviderFilter;
 import com.social.gatherly.Enum.Role;
-import com.social.gatherly.configuration.GlobalConfig;
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.dto.admin.AdminDashboardResponse;
 import com.social.gatherly.dto.admin.AdminUserResponse;
 import com.social.gatherly.dto.admin.PageResponse;
@@ -46,13 +46,13 @@ class AdminServiceTest {
     @Mock InquiryRepository inquiryRepository;
     @Mock DeletionService deletionService;
     @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
-    @Mock GlobalConfig globalConfig;
+    @Mock PublicUrlResolver publicUrlResolver;
 
     @InjectMocks AdminService adminService;
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.lenient().when(globalConfig.getDomain()).thenReturn("http://host");
+        org.mockito.Mockito.lenient().when(publicUrlResolver.baseUrl()).thenReturn("http://host");
     }
 
     @Test

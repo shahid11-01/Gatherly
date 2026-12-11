@@ -1,6 +1,7 @@
 package com.social.gatherly.dto;
 
 
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.entity.EventImageEntity;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,9 +27,9 @@ public class EventImageResponse {
     public static EventImageResponse of(EventImageEntity image, String domain) {
         return EventImageResponse.builder()
                 .id(image.getEventImageId())
-                .url(domain + image.originalPath())
-                .displayUrl(domain + image.displayPath())
-                .thumbnailUrl(domain + image.thumbnailPath())
+                .url(PublicUrlResolver.join(domain, image.originalPath()))
+                .displayUrl(PublicUrlResolver.join(domain, image.displayPath()))
+                .thumbnailUrl(PublicUrlResolver.join(domain, image.thumbnailPath()))
                 .build();
     }
 }

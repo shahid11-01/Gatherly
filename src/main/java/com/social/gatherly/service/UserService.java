@@ -1,7 +1,7 @@
 package com.social.gatherly.service;
 
 
-import com.social.gatherly.configuration.GlobalConfig;
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.configuration.JwtTokenProvider;
 import com.social.gatherly.dto.*;
 import com.social.gatherly.entity.Users;
@@ -38,7 +38,7 @@ public class UserService {
     private final RefreshTokenService refreshTokenService;
     private final TokenService tokenService;
     private final ImageService imageService;
-    private final GlobalConfig globalConfig;
+    private final PublicUrlResolver publicUrlResolver;
     private final AuthUserCache authUserCache;
 
     public void signUp(SignUpRequestDto signUpRequestDto) {
@@ -98,7 +98,7 @@ public class UserService {
         //유니크 제약 위반 등은 토큰을 만들기 전에 여기서 드러나게 합니다
         usersRepository.saveAndFlush(user);
 
-        UserResponseDto dto = UserResponseDto.from(user, globalConfig.getDomain());
+        UserResponseDto dto = UserResponseDto.from(user, publicUrlResolver.baseUrl());
         if (!emailChanged) {
             return new UpdateUserResponse(dto, null, null);
         }
@@ -156,7 +156,7 @@ public class UserService {
         Users user = usersRepository.findByEmail(email)
                 .orElseThrow(() ->
                         new UserNotFoundException(ErrorCode.USER_NOT_FOUND));
-        return UserResponseDto.from( user, globalConfig.getDomain());
+        return UserResponseDto.from( user, publicUrlResolver.baseUrl());
     }
 
 
@@ -189,6 +189,6 @@ public class UserService {
         }
         //클라이언트가 바로 표시할 수 있는 URL을 돌려줍니다 (UserResponseDto 와 같은 형식: domain + /image/...).
         //이전에는 imageDir(서버의 로컬 폴더 경로, 예: C:\Gatherly)을 붙여서 앱에서 이미지를 불러올 수 없었습니다.
-        return globalConfig.getDomain() + url;
+        return publicUrlResolver.toAbsolute(url);
     }
 }

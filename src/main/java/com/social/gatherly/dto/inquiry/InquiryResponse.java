@@ -1,5 +1,6 @@
 package com.social.gatherly.dto.inquiry;
 
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.Enum.InquiryCategory;
 import com.social.gatherly.Enum.InquiryStatus;
 import com.social.gatherly.entity.Event;
@@ -54,7 +55,7 @@ public class InquiryResponse {
                 .userId(user != null ? user.getUserId() : null)
                 .userName(user != null && user.getUserName() != null ? user.getUserName().trim() : null)
                 .userEmail(user != null && user.getEmail() != null ? user.getEmail().trim() : null)
-                .userProfileImageUrl(user != null && user.getProfileImageUrl() != null ? domain + user.getProfileImageUrl() : null)
+                .userProfileImageUrl(user != null ? PublicUrlResolver.join(domain, user.getProfileImageUrl()) : null)
                 .build();
     }
 }

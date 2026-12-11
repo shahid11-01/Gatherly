@@ -1,5 +1,6 @@
 package com.social.gatherly.dto;
 
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.Enum.Provider;
 import com.social.gatherly.Enum.Role;
 import com.social.gatherly.entity.Users;
@@ -35,7 +36,7 @@ public class UserResponseDto {
                 .userName(user.getUserName())
                 .email(user.getEmail())
                 .userPhone(user.getUserPhone())
-                .profileImageUrl(user.getProfileImageUrl() != null ? domain + user.getProfileImageUrl() : null)
+                .profileImageUrl(PublicUrlResolver.join(domain, user.getProfileImageUrl()))
                 .provider(user.getProvider())
                 .role(user.getRole())
                 .build();

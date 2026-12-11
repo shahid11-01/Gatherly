@@ -3,7 +3,7 @@ package com.social.gatherly.service;
 
 import com.social.gatherly.Enum.EventCategory;
 import com.social.gatherly.Enum.ParticipantStatus;
-import com.social.gatherly.configuration.GlobalConfig;
+import com.social.gatherly.configuration.PublicUrlResolver;
 import com.social.gatherly.configuration.PerfLog;
 import com.social.gatherly.dto.EventAllResponse;
 import com.social.gatherly.dto.EventImageResponse;
@@ -55,7 +55,7 @@ public class EventService {
     private final UsersRepository usersRepository;
     private final ImageService imageService;
     private final EventImageRepository eventImageRepository;
-    private final GlobalConfig globalConfig;
+    private final PublicUrlResolver publicUrlResolver;
     private final EventParticipantRepository participantRepository;
     private final DeletionService deletionService;
     private final EventImageBatchRepository eventImageBatchRepository;
@@ -224,7 +224,7 @@ public class EventService {
 
         // 응답 저장
         return savedEntities.stream()
-                .map(entity -> EventImageResponse.of(entity, globalConfig.getDomain()))
+                .map(entity -> EventImageResponse.of(entity, publicUrlResolver.baseUrl()))
                 .toList();
     }
 
@@ -286,7 +286,7 @@ public class EventService {
         ParticipantCounts counts = ParticipantCounts.forEvents(participantRepository, events.getContent());
         List<EventResponseDto> eventResponseDtoList = events.getContent()
                 .stream()
-                .map(e -> EventResponseDto.from(e, globalConfig.getDomain(),
+                .map(e -> EventResponseDto.from(e, publicUrlResolver.baseUrl(),
                         counts.of(e.getEventId(), ParticipantStatus.APPROVED)))
                 .toList();
 
@@ -305,7 +305,7 @@ public class EventService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(()-> new EventNotFoundException(ErrorCode.EVENT_NOT_FOUND));
         long approved = participantRepository.countByEventEventIdAndStatus(eventId, ParticipantStatus.APPROVED);
-        EventResponseDto dto = EventResponseDto.from(event, globalConfig.getDomain(), approved);
+        EventResponseDto dto = EventResponseDto.from(event, publicUrlResolver.baseUrl(), approved);
         participantRepository.findByEventAndUserEmail(event, email)
                 .ifPresent(p -> dto.setMyStatus(p.getStatus().name()));
 
