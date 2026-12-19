@@ -58,6 +58,9 @@ dependencies {
     implementation 'net.coobird:thumbnailator:0.4.20'
     //ImageIO 에 WebP 읽기 추가 (순수 Java, 네이티브 라이브러리 없음). HEIC 는 읽을 수 있는 Java 라이브러리가 없어 거부합니다.
     implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
+    //로그인/비밀번호 API 의 IP 별 요청 제한 (메모리 토큰 버킷) + 버킷 저장소 (크기 제한, 쓰지 않는 IP 는 자동 삭제)
+    implementation 'com.bucket4j:bucket4j_jdk17-core:8.14.0'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
 }
 
 tasks.named('test') {

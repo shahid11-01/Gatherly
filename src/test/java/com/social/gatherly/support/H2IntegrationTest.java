@@ -29,6 +29,8 @@ import java.util.stream.Stream;
         "spring.jpa.show-sql=false",
         "spring.jpa.properties.hibernate.generate_statistics=true",
         "admin.email=",
+        //로그인 요청 제한은 LoginRateLimitApiTest 에서만 켭니다 (다른 테스트는 같은 IP 로 여러 번 로그인함)
+        "rate-limit.enabled=false",
         "global.var.domain=http://test-host"
 })
 @Import(TestData.class)

@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 public enum ErrorCode {
     //---- 공통 ----
     INTERNAL_ERROR("Internal Server Error"),
+    NOT_FOUND("요청한 주소가 없습니다"),
     ACCESS_DENIED("접근 권한이 없습니다"),
     INVALID_PARAMETER("잘못된 요청 값입니다"),
     VALIDATION_FAILED("잘못된 요청 값입니다"),
@@ -19,6 +20,8 @@ public enum ErrorCode {
     DATA_CONFLICT("다른 데이터와 충돌하여 처리할 수 없습니다"),
     INVALID_PAGE("페이지 번호는 0 이상이어야 합니다"),
     SERVER_BUSY("서버가 바쁩니다. 잠시 후 다시 시도해 주세요"),
+    //로그인/비밀번호/회원가입 요청이 너무 많음 (429, Retry-After 헤더에 다시 시도할 수 있는 초)
+    TOO_MANY_REQUESTS("요청이 너무 많습니다. 잠시 후 다시 시도해 주세요"),
 
     //---- 인증 / 계정 ----
     USER_NOT_FOUND("유저가 없습니다"),
@@ -33,6 +36,7 @@ public enum ErrorCode {
     INVALID_REFRESH_TOKEN("Refresh Token이 유효하지 않습니다"),
     OAUTH_FAILED("소셜 로그인에 실패했습니다"),
     KAKAO_EMAIL_REQUIRED("카카오 이메일 제공 동의가 필요합니다"),
+    KAKAO_APP_MISMATCH("이 서버에서 사용할 수 없는 카카오 로그인입니다. 앱을 최신 버전으로 설치해 주세요"),
 
     //---- 이벤트 ----
     EVENT_NOT_FOUND("이벤트가 없습니다"),

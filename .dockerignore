@@ -1,0 +1,18 @@
+# Allowlist: only what the Gradle build needs goes into the build context.
+*
+!gradlew
+!gradle/
+!build.gradle
+!settings.gradle
+!src/main/
+
+# Never send local config, secrets or uploads, even inside the allowed folders
+# (the local application.properties holds real values; the image uses only tracked defaults + env vars)
+src/main/resources/application.properties
+**/application-local*
+**/*.env
+**/.env
+**/.env.*
+**/*.bak
+**/uploads/
+**/images/

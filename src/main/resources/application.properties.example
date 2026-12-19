@@ -1,0 +1,19 @@
+# Template for src/main/resources/application.properties (local secrets, not committed).
+# Copy this file to application.properties and fill in the values after the colon.
+# Every value can also be set with the environment variable in ${...}.
+# Non-secret settings (ports, hosts, image folder, CORS ...) are in config/application.properties.
+
+spring.datasource.password=${DB_PASSWORD:change-me}
+
+# At least 32 characters (HMAC-SHA256 key)
+jwt.secret=${JWT_SECRET:change-me-to-a-random-string-of-32-or-more-chars}
+
+# Admin account (created or promoted to ADMIN on startup; see AdminInitializer)
+admin.email=${ADMIN_EMAIL:admin@gatherly.local}
+admin.password=${ADMIN_PASSWORD:change-me}
+admin.name=${ADMIN_NAME:Admin}
+
+kakao.client-id=${KAKAO_CLIENT_ID:}
+kakao.client-secret=${KAKAO_CLIENT_SECRET:}
+google.client-id=${GOOGLE_CLIENT_ID:}
+google.client-secret=${GOOGLE_CLIENT_SECRET:}

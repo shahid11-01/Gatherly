@@ -37,3 +37,8 @@ out/
 .vscode/
 
 src/main/resources/application.properties
+
+### Docker ###
+.env
+.env.*
+!.env.example

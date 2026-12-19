@@ -1,0 +1,118 @@
+# Gatherly backend + MySQL + Redis + Caddy (HTTPS reverse proxy).
+# Copy .env.example to .env, fill in the secrets, then: docker compose up -d --build
+# From outside only Caddy is reachable (ports 80/443). The backend port is published on 127.0.0.1 only
+# (for curl/health checks on the server itself); MySQL and Redis have no host ports at all, so they never
+# clash with a local MySQL (3307) or Redis (6379).
+
+name: gatherly
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: event_db
+      MYSQL_USER: ${DB_USERNAME:-gatherly}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Seoul}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # TCP on purpose: during first-time init MySQL runs without networking, so this only passes once it is really up
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    image: gatherly-backend:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Loopback only: the internet reaches the app through Caddy, never directly
+    ports:
+      - "127.0.0.1:${APP_PORT:-9698}:9698"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/event_db?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      DB_USERNAME: ${DB_USERNAME:-gatherly}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-2592000000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      KAKAO_APP_ID: ${KAKAO_APP_ID:-}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-https://${DOMAIN}}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8081}
+      # Proxies whose X-Forwarded-For is trusted (Java regex): the private ranges Docker uses for compose networks (Caddy runs there).
+      # Anyone else's X-Forwarded-For is ignored, so the login rate limit sees the real client IP.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+|192\.168\.[0-9]+\.[0-9]+}
+      RATE_LIMIT_LOGIN_CAPACITY: ${RATE_LIMIT_LOGIN_CAPACITY:-10}
+      RATE_LIMIT_LOGIN_PERIOD: ${RATE_LIMIT_LOGIN_PERIOD:-1m}
+      RATE_LIMIT_PASSWORD_CAPACITY: ${RATE_LIMIT_PASSWORD_CAPACITY:-5}
+      RATE_LIMIT_PASSWORD_PERIOD: ${RATE_LIMIT_PASSWORD_PERIOD:-1m}
+      RATE_LIMIT_SIGNUP_CAPACITY: ${RATE_LIMIT_SIGNUP_CAPACITY:-5}
+      RATE_LIMIT_SIGNUP_PERIOD: ${RATE_LIMIT_SIGNUP_PERIOD:-1m}
+      TZ: ${TZ:-Asia/Seoul}
+    volumes:
+      - gatherly-images:/app/images
+    # Longer than spring.lifecycle.timeout-per-shutdown-phase (20s) so in-flight requests can finish
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. api.example.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql-data:
+  redis-data:
+  gatherly-images:
+  # Caddy's TLS certificates and keys: keep it (losing it means re-issuing certificates)
+  caddy_data:
+  caddy_config:

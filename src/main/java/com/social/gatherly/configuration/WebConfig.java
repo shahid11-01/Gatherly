@@ -16,7 +16,11 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins("http://localhost:8081")
+                //allowedOriginPatterns: 정확한 Origin 과 패턴(https://*.example.com) 모두 받고, allowCredentials 와 함께 써도 됩니다
+                .allowedOriginPatterns(globalConfig.getCorsAllowedOrigins().stream()
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toArray(String[]::new))
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);

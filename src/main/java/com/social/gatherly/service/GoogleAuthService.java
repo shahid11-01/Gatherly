@@ -15,6 +15,7 @@ import com.social.gatherly.Enum.Role;
 import com.social.gatherly.exception.OAuthException;
 import com.social.gatherly.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GoogleAuthService {
@@ -55,9 +57,16 @@ public class GoogleAuthService {
     }
 
     public AuthResponseDto login(String idTokenString) {
+        //google.client-id (GOOGLE_CLIENT_ID) 가 없으면 어떤 토큰도 audience 검사를 통과할 수 없습니다.
+        //"유효하지 않은 토큰" 대신 설정 문제임을 로그에 남깁니다.
+        String clientId = googleProperties.getClientId();
+        if (clientId == null || clientId.isBlank()) {
+            log.error("Google login is not configured: set GOOGLE_CLIENT_ID (google.client-id) to the OAuth web client ID");
+            throw new OAuthException("Google 로그인이 설정되지 않았습니다");
+        }
         GoogleIdTokenVerifier verifier = verifier();
 
-        //Verify signature + expiry + audience
+        //Verify issuer + audience (= google.client-id) + expiry, then the signature
         GoogleIdToken idToken;
         try {
             idToken = verifier.verify(idTokenString);
@@ -68,21 +77,29 @@ public class GoogleAuthService {
             throw new OAuthException("유효하지 않은 Google ID 토큰입니다");
         }
 
-        //토큰안에서 유저 정보를 가져오기
-        GoogleIdToken.Payload payload = idToken.getPayload();
-        GoogleUserResponse googleUser = new GoogleUserResponse();
-        googleUser.setSub(payload.getSubject());
-        googleUser.setEmail(payload.getEmail());
-        googleUser.setEmailVerified(payload.getEmailVerified());
-        googleUser.setName((String) payload.get("name"));
-        googleUser.setPicture((String) payload.get("picture"));
-
+        GoogleUserResponse googleUser = toGoogleUser(idToken.getPayload());
         Users user = findOrCreateUser(googleUser);
         return tokenService.generateTokens(user.getEmail(), "구글 로그인 성공했습니다");
 
 
     }
 
+
+    //토큰안에서 유저 정보를 가져오기
+    //계정은 이메일로 찾으므로, Google 이 인증하지 않은 이메일은 받지 않습니다
+    //(인증되지 않은 이메일로 같은 이메일의 기존 계정에 로그인하는 것을 막기 위해)
+    static GoogleUserResponse toGoogleUser(GoogleIdToken.Payload payload) {
+        if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
+            throw new OAuthException("Google 이메일이 인증되지 않았습니다");
+        }
+        GoogleUserResponse googleUser = new GoogleUserResponse();
+        googleUser.setSub(payload.getSubject());
+        googleUser.setEmail(payload.getEmail());
+        googleUser.setEmailVerified(payload.getEmailVerified());
+        googleUser.setName((String) payload.get("name"));
+        googleUser.setPicture((String) payload.get("picture"));
+        return googleUser;
+    }
 
     private Users findOrCreateUser(GoogleUserResponse googleUser)  {
         if(googleUser.getEmail() == null) {

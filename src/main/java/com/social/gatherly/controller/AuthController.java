@@ -39,7 +39,6 @@ public class AuthController {
     @PostMapping("/signin")
     public ResponseEntity<AuthResponseDto> login(@RequestBody LoginRequestDto loginRequestDto) {
         AuthResponseDto authResponseDto = userService.loginUser(loginRequestDto);
-        log.info("Bearer Token: {}", authResponseDto.getAccessToken());
         return ResponseEntity.ok().body(authResponseDto);
     }
 

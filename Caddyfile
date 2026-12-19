@@ -1,0 +1,42 @@
+# Caddy in front of the Gatherly backend (docker-compose service "caddy").
+# DOMAIN comes from .env (e.g. api.example.com). Its DNS A/AAAA record must point to this server and ports 80/443
+# must be open: Caddy then gets and renews the Let's Encrypt certificate by itself and redirects http to https.
+#
+# X-Forwarded-For: Caddy replaces any X-Forwarded-For a client sends with the real client IP (no trusted_proxies
+# configured here), and sets X-Forwarded-Proto/-Host. The backend trusts these headers only from the compose
+# network (TRUSTED_PROXIES), so the login rate limit uses the real client IP.
+#
+# Rate limiting is done in the backend (Caddy needs a plugin for it).
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# 10 photos x 10 MB per request (same as spring.servlet.multipart.max-request-size)
+	request_body {
+		max_size 100MB
+	}
+
+	reverse_proxy app:9698 {
+		# Uploads of large photos on slow phones
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+
+	# API docs are disabled in prod; never expose them even if a profile is misconfigured
+	@docs path /v3/api-docs* /swagger-ui*
+	respond @docs 404
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

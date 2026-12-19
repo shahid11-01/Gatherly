@@ -5,6 +5,7 @@ import com.social.gatherly.exception.ErrorCode;
 import com.social.gatherly.configuration.JwtTokenProvider;
 import com.social.gatherly.configuration.KakaoProperties;
 import com.social.gatherly.dto.AuthResponseDto;
+import com.social.gatherly.dto.kakao.KakaoTokenInfoResponse;
 import com.social.gatherly.dto.kakao.KakaoTokenResponse;
 import com.social.gatherly.dto.kakao.KakaoUserResponse;
 import com.social.gatherly.entity.Users;
@@ -13,6 +14,7 @@ import com.social.gatherly.Enum.Role;
 import com.social.gatherly.exception.OAuthException;
 import com.social.gatherly.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ import java.util.UUID;
 
 
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KakaoAuthService {
@@ -37,6 +40,7 @@ public class KakaoAuthService {
     private final TokenService tokenService;
 
     public AuthResponseDto login(String accessToken){
+            verifyAppId(accessToken);
             KakaoUserResponse kakaoUser = getUserInfo(accessToken);
             Users user = findOrCreateUser(kakaoUser);
             return tokenService.generateTokens(user.getEmail(), "카카오 로그인 성공했어요");
@@ -44,6 +48,37 @@ public class KakaoAuthService {
 
 
 
+
+    //토큰을 발급한 카카오 앱이 이 환경의 앱(KAKAO_APP_ID)인지 확인합니다.
+    //카카오 유저 ID 는 앱마다 다르므로, 다른 앱(예: TEST 앱)의 토큰으로 로그인하면 다른 ID 가 섞입니다.
+    //KAKAO_APP_ID 가 비어 있으면 건너뜁니다 (로컬 개발). 토큰 값은 로그에 남기지 않습니다.
+    private void verifyAppId(String accessToken) {
+        Long expectedAppId = kakaoProperties.expectedAppId();
+        if (expectedAppId == null) {
+            return;
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(accessToken);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+
+        KakaoTokenInfoResponse tokenInfo;
+        try {
+            tokenInfo = restTemplate.exchange(
+                    kakaoProperties.getTokenInfoUri(),
+                    HttpMethod.GET,
+                    request,
+                    KakaoTokenInfoResponse.class
+            ).getBody();
+        } catch (org.springframework.web.client.RestClientException e) {
+            // invalid/expired access token, or Kakao unreachable
+            throw new OAuthException("카카오 액세스 토큰 검증 실패");
+        }
+        Long actualAppId = tokenInfo != null ? tokenInfo.getAppId() : null;
+        if (!expectedAppId.equals(actualAppId)) {
+            log.warn("Kakao login rejected: token was issued for Kakao app {}, expected app {}", actualAppId, expectedAppId);
+            throw new OAuthException(ErrorCode.KAKAO_APP_MISMATCH);
+        }
+    }
 
     //유저 정보를 가져오기
     private KakaoUserResponse getUserInfo(String accessToken) {

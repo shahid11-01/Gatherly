@@ -21,6 +21,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 
@@ -99,6 +100,12 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, "잘못된 요청 값입니다: " + e.getName(), ErrorCode.INVALID_PARAMETER);
     }
 
+    //없는 주소 (오타, prod 에서 꺼 둔 Swagger 등): 500 + 스택 트레이스 대신 404
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException e) {
+        return error(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND.getDefaultMessage(), ErrorCode.NOT_FOUND);
+    }
+
     //예상하지 못한 서버 오류
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception e) {
@@ -113,7 +120,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(OAuthException.class)
     public ResponseEntity<ErrorResponse> handleOAuthException(OAuthException e) {
-        e.printStackTrace();
+        //정상적인 로그인 실패(잘못된 토큰, 다른 앱의 토큰 등): 스택 트레이스 없이 한 줄만 남깁니다 (토큰/개인정보 없음)
+        log.warn("Social login rejected: {} {}: {}", codeOf(e, ErrorCode.OAUTH_FAILED), e.getClass().getSimpleName(), e.getMessage());
         return error(HttpStatus.UNAUTHORIZED, e.getMessage(), codeOf(e, ErrorCode.OAUTH_FAILED));
     }
 
